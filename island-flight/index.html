@@ -125,8 +125,8 @@ body{overflow:hidden}.top,.intro,.side,.zoom,.mapnote,#pins,#closeObject{display
 #briefToggle{position:absolute;right:18px;top:15px}.mission{display:none;position:absolute;top:65px;right:18px;z-index:5;width:min(465px,85vw);background:#101e20f5;max-height:72dvh;overflow:auto}
 body.briefing .mission{display:block}
 .flight-controls{inset:0;z-index:2;display:flex;gap:0}
-.touchZone{position:relative;width:50%;height:100%;touch-action:none;pointer-events:auto;overflow:hidden;-webkit-tap-highlight-color:transparent}
-.pad{display:none;position:absolute;transform:translate(-50%,-50%);width:86px;height:86px;border:1px solid #eef6e29c;border-radius:50%;background:#12202058;pointer-events:none}
+.touchZone{position:absolute;top:0;bottom:0;left:0;width:50%;touch-action:none;pointer-events:auto;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#lookZone{left:50%}.pad{display:none;position:absolute;transform:translate(-50%,-50%);width:86px;height:86px;border:1px solid #eef6e29c;border-radius:50%;background:#12202058;pointer-events:none}
 .pressed .pad{display:block}#powerZone .pad{width:28px;height:92px;border-radius:14px}.pad i{position:absolute;left:50%;top:50%;width:22px;height:22px;border-radius:50%;background:#ecffd6b8;border:1px solid #fff}
 .flight-hud{z-index:3;inset:12px 14px auto}.flight-readout{border:0;background:linear-gradient(100deg,#112023dc,#152326a6);padding:8px 12px;max-width:70vw}
 .flight-hud button{background:#132020c9}#flightKeys{margin-top:4px}@media(pointer:coarse){#flightKeys{display:none}}
@@ -143,7 +143,7 @@ body.briefing .mission{display:block}
       <p id="trainingReport" role="status"></p>
     </div>
     <div class="training-actions">
-      <button class="mission-step" type="button" id="startLesson">Начать упражнение</button>
+      <button class="mission-step" type="button" id="startLesson" disabled>Подготовка сцены…</button>
       <button class="mission-step" type="button" id="startMission" hidden>К миссии →</button>
     </div>
   </section>
@@ -501,8 +501,12 @@ function addMissionObjects(map, rotate) {
     return Math.max(along, across);
   }
   map.occupied = (x, z, padding) => pads.some(site => padDistance(site, x, z) < padding);
+  const schoolPad={x:-extent+68,z:extent-65};
+  const schoolLevel=ground(schoolPad.x,schoolPad.z);
   map.ground = (x, z) => {
     let height = ground(x, z);
+    const apronEdge=Math.max(Math.abs(x-schoolPad.x)-38, Math.abs(z-schoolPad.z)-35);
+    if(apronEdge<22) height=mix(schoolLevel,height,clamp(apronEdge/22,0,1));
     if (height <= 0) return height;
     for (const site of pads) {
       const offset = padDistance(site, x, z);
@@ -1086,7 +1090,7 @@ function makeGeometry(map, sparse = false) {
   // The flight school shares a road with the nearest mainland settlement.
   const apron = {x:-extent+66,z:extent-72};
   route(apron, nearestTo(cities.slice(3),apron),1.6);
-  const hangar = {x:apron.x+11,z:apron.z+5};
+  const hangar = {x:apron.x+24,z:apron.z+10};
   const base=ground(hangar.x,hangar.z);
   function arch(t,end) {
     return [hangar.x+Math.cos(t)*5.6,base+.3+Math.sin(t)*5.4,hangar.z+end];
@@ -2030,6 +2034,7 @@ const plan = document.createElement('canvas');
 plan.width = 720;
 plan.height = 720;
 let scheduled = false;
+let previewFrames = 0;
 let selectedObject;
 let selectionButton;
 let activeFlight;
@@ -2581,7 +2586,12 @@ function tickFlight(now, time) {
   const heightAboveSurface = flight.y - flightHeightAt(map, flight.x, flight.z) - 1.8;
   ui('flightRange').textContent = `${Math.round(distance(flight, gate) * metersPerUnit)} м`;
   ui('flightHeight').textContent = `${Math.round(Math.max(0, heightAboveSurface) * metersPerUnit)} м`;
-  ui('flightSpeed').textContent = `${Math.round(100 * flight.power)}%`;
+  const powerReadout = Math.round(100*flight.power)+'%';
+  if(ui('flightSpeed').textContent!==powerReadout) {
+    ui('flightSpeed').textContent=powerReadout;
+    ui('flightSpeed').setAttribute('aria-label','Мощность '+powerReadout);
+  }
+  ui('flightRange').setAttribute('aria-label','Дистанция '+ui('flightRange').textContent);
   const charge = Math.ceil(100 * flight.fuel / flight.profile.endurance);
   ui('flightPower').value = charge;
   ui('flightPowerText').textContent = `${charge}%`;
@@ -2767,6 +2777,11 @@ function requestDraw() {
     movingFrame = tick;
     if (activeFlight && gate) drawFlightOverlay(frame, gate, width, height, ratio);
     else if (!training && !flight) drawPins(frame, tick / 12, mapCanvas.clientWidth, mapCanvas.clientHeight);
+    if (flight && !activeFlight && previewFrames<3) {
+      previewFrames++;
+      if(previewFrames===3) ui('startLesson').disabled=false;
+      requestDraw();
+    }
     if (activeFlight) requestDraw();
   });
 }
@@ -2842,36 +2857,40 @@ function bindCameraInput() {
   });
 }
 
-for (const id of ['powerZone', 'lookZone']) {
-  const zone = ui(id), pad = zone.firstElementChild;
-  const power = id === 'powerZone';
-  zone.addEventListener('pointerdown', e => {
-    if (!activeFlight || activeFlight.ending || touchOwners.has(id)) return;
-    e.preventDefault();
-    zone.setPointerCapture(e.pointerId);
-    const bounds = zone.getBoundingClientRect();
-    const start = {zone, id:e.pointerId, x:e.clientX, y:e.clientY, power:activeFlight.power};
-    touchOwners.set(id, start);
-    pad.style.left = (e.clientX - bounds.left) + 'px';
-    pad.style.top = (e.clientY - bounds.top) + 'px';
-    pad.firstElementChild.style.transform = 'translate(-50%, -50%)';
-    zone.classList.add('pressed');
-  });
-  zone.addEventListener('pointermove', e => {
-    const start = touchOwners.get(id);
-    if (start?.id !== e.pointerId || !activeFlight) return;
-    const dy = clamp((start.y - e.clientY) / (power ? 75 : 48), -1, 1);
-    const dx = power ? 0 : clamp((e.clientX - start.x) / 48, -1, 1);
-    if (power) activeFlight.power = clamp(start.power + dy, 0, 1);
-    else { touchAxes.turn = dx; touchAxes.look = dy; }
-    pad.firstElementChild.style.transform = `translate(calc(-50% + ${dx * 26}px),calc(-50% - ${dy * 32}px))`;
-  });
-  for (const type of ['pointerup','pointercancel','lostpointercapture']) zone.addEventListener(type, e => {
-    if (touchOwners.get(id)?.id !== e.pointerId) return;
-    touchOwners.delete(id); zone.classList.remove('pressed');
-    if (!power) touchAxes.turn = touchAxes.look = 0;
-  });
+function applyTouch(e, start) {
+  const dy = clamp((start.y - e.clientY) / (start.powerSide ? 75 : 48), -1, 1);
+  const dx = start.powerSide ? 0 : clamp((e.clientX - start.x) / 48, -1, 1);
+  if (start.powerSide) activeFlight.power = clamp(start.power + dy, 0, 1);
+  else {touchAxes.turn = dx; touchAxes.look = dy;}
+  start.pad.firstElementChild.style.transform = `translate(calc(-50% + ${dx*26}px),calc(-50% - ${dy*32}px))`;
 }
+viewport.addEventListener('pointerdown', e => {
+  if (!activeFlight || activeFlight.ending || e.target.closest('button')) return;
+  const rect=viewport.getBoundingClientRect();
+  const powerSide=e.clientX < rect.left+rect.width/2;
+  if ([...touchOwners.values()].some(t=>t.powerSide===powerSide)) return;
+  const zone=ui(powerSide?'powerZone':'lookZone'), pad=zone.firstElementChild;
+  e.preventDefault();
+  viewport.setPointerCapture(e.pointerId);
+  touchOwners.set(e.pointerId,{x:e.clientX,y:e.clientY,power:activeFlight.power,powerSide,pad,zone});
+  const bounds=zone.getBoundingClientRect();
+  pad.style.left=(e.clientX-bounds.left)+'px';
+  pad.style.top=(e.clientY-bounds.top)+'px';
+  pad.firstElementChild.style.transform='translate(-50%, -50%)';
+  zone.classList.add('pressed');
+});
+viewport.addEventListener('pointermove',e=>{
+  const start=touchOwners.get(e.pointerId);
+  if(start && activeFlight && !activeFlight.ending) applyTouch(e,start);
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture']) viewport.addEventListener(type,e=>{
+  const start=touchOwners.get(e.pointerId);
+  if(!start) return;
+  if(type==='pointerup' && start.powerSide && activeFlight && !activeFlight.ending) applyTouch(e,start);
+  touchOwners.delete(e.pointerId);
+  start.zone.classList.remove('pressed');
+  if(!start.powerSide) touchAxes.turn=touchAxes.look=0;
+});
 
 const flightKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'KeyE', 'KeyQ']);
 document.addEventListener('keydown', event => {

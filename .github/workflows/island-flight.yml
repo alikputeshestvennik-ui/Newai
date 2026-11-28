@@ -76,3 +76,5 @@ jobs:
           path: |
             *.png
             android.log
+            *view.xml
+            readout.xml
