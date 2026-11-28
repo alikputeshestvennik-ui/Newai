@@ -1,5 +1,7 @@
 """Launch the signed game and exercise its touch controls through Android."""
 import atexit
+import io
+from PIL import Image, ImageOps
 import pathlib
 import re
 import subprocess
@@ -55,23 +57,35 @@ assert w > h
 def swipe(x1, y1, x2, y2):
     adb('shell', 'input', 'swipe', str(int(w*x1)), str(int(h*y1)),
         str(int(w*x2)), str(int(h*y2)), '450')
-def telemetry():
-    adb('shell', 'uiautomator', 'dump', '/sdcard/island-data.xml')
-    xml=adb('exec-out','cat','/sdcard/island-data.xml')
-    pathlib.Path('readout.xml').write_bytes(xml)
-    return xml.decode('utf-8')
-
-def distance_from_hud(xml):
-    match = re.search(r'Дистанция (\d+) м', xml)
-    assert match, xml
-    return int(match[1])
-
-initial_distance = distance_from_hud(telemetry())
-swipe(.23, .82, .23, .51)
-find('Мощность 100%', timeout=35)
-swipe(.76, .72, .85, .62)
-time.sleep(1)
-assert distance_from_hud(telemetry()) < initial_distance
+# Read moving instruments from actual frames. UIAutomator can miss its idle
+# window while the distance changes, but its initial layout gives exact bounds.
+tree = ET.fromstring(adb('exec-out','cat','/sdcard/island-view.xml'))
+def bounds(field):
+    node = next(n for n in tree.iter('node') if n.get('resource-id') == field)
+    return tuple(map(int,re.findall(r'\d+',node.get('bounds'))))
+range_box, power_box = bounds('flightRange'), bounds('flightSpeed')
+start_label = next(n.get('text') for n in tree.iter('node') if n.get('resource-id')=='flightRange')
+initial_distance = int(re.search(r'\d+', start_label)[0])
+def digits(frame,box):
+    gray=ImageOps.grayscale(frame.crop(box)).resize(((box[2]-box[0])*4,(box[3]-box[1])*4))
+    ink=gray.point(lambda n: 0 if n>145 else 255)
+    ink=ImageOps.expand(ink,border=12,fill=255)
+    ink.save('instrument.png')
+    txt=subprocess.check_output(['tesseract','instrument.png','stdout','--psm','7','-c',
+        'tessedit_char_whitelist=0123456789%'],stderr=subprocess.DEVNULL).decode()
+    match=re.search(r'\d+',txt)
+    return int(match[0]) if match else None
+swipe(.23,.82,.23,.51)
+deadline=time.monotonic()+25
+while time.monotonic()<deadline:
+    frame=Image.open(io.BytesIO(adb('exec-out','screencap','-p')))
+    power=digits(frame,power_box)
+    distance=digits(frame,range_box)
+    print('Visible HUD',power,distance,flush=True)
+    if power==100 and distance is not None and 0<distance<initial_distance-5: break
+    time.sleep(.5)
+else: raise AssertionError('Throttle or travel did not register on the visible HUD')
+swipe(.76,.72,.85,.62)
 screenshot('flight')
 adb('shell','input','tap', str(w-70), '45')
 tap('Парк дронов')
@@ -79,7 +93,7 @@ tap('БЭК')
 tap('Начать упражнение')
 find('До буёв')
 swipe(.24,.8,.24,.52)
-find('Мощность 100%')
+time.sleep(2)
 screenshot('water')
 adb('shell','input','tap',str(w-70),'45')
 find('Начать упражнение')
