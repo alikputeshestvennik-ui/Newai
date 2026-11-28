@@ -19,6 +19,15 @@ public final class FlightActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        scene.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage message) {
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR ||
+                    message.messageLevel() == ConsoleMessage.MessageLevel.WARNING) {
+                    android.util.Log.w("IslandFlight", "Scene line " + message.lineNumber() + " " + message.message());
+                }
+                return true;
+            }
+        });
         scene.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return true;

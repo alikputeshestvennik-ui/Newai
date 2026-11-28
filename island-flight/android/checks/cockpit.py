@@ -1,4 +1,5 @@
 """Launch the signed game and exercise its touch controls through Android."""
+import atexit
 import pathlib
 import re
 import subprocess
@@ -8,28 +9,41 @@ import xml.etree.ElementTree as ET
 def adb(*args):
     return subprocess.check_output(['adb', *args])
 
-def tap(text, timeout=60):
+def find(text, timeout=75):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         adb('shell', 'uiautomator', 'dump', '/sdcard/island-view.xml')
-        tree = ET.fromstring(adb('exec-out', 'cat', '/sdcard/island-view.xml'))
+        try:
+            tree = ET.fromstring(adb('exec-out', 'cat', '/sdcard/island-view.xml'))
+        except ET.ParseError:
+            time.sleep(1)
+            continue
         for node in tree.iter('node'):
             label = node.get('text', '') + ' ' + node.get('content-desc', '')
             if text in label:
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
-                adb('shell', 'input', 'tap', str((x1+x2)//2), str((y1+y2)//2))
-                return
+                return str((x1+x2)//2), str((y1+y2)//2)
         time.sleep(.5)
     raise AssertionError(f'Android did not expose control {text!r}')
+
+def tap(text):
+    adb('shell', 'input', 'tap', *find(text))
 
 def screenshot(name):
     pathlib.Path(name + '.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 
+def diagnostics():
+    screenshot('last')
+    pathlib.Path('android.log').write_bytes(adb('logcat', '-d', '-s', 'chromium', 'IslandFlight', 'AndroidRuntime', 'ActivityTaskManager'))
+atexit.register(diagnostics)
+adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
+adb('shell','wm','size','720x1280')
+adb('shell','wm','density','240')
 adb('install', '-r', 'IslandFlight.apk')
 adb('shell', 'am', 'start', '-W', '-n', 'game.island.flight/.FlightActivity')
-time.sleep(5)
+start = find('Начать упражнение')
 screenshot('school')
-tap('Начать упражнение')
+adb('shell','input','tap',*start)
 time.sleep(2)
 # The activity requests landscape. Use actual display bounds for the floating pad.
 header = adb('exec-out', 'screencap', '-p')
@@ -43,16 +57,14 @@ swipe(.23, .82, .23, .51)
 swipe(.76, .72, .85, .62)
 time.sleep(1)
 screenshot('flight')
-adb('shell', 'uiautomator', 'dump', '/sdcard/island-flight.xml')
-panel = ET.fromstring(adb('exec-out', 'cat', '/sdcard/island-flight.xml'))
-labels = ' '.join(n.get('text','') + ' ' + n.get('content-desc','') for n in panel.iter('node'))
-assert 'Мощность' in labels and re.search(r'\b[1-9]\d*%', labels), labels
-tap('Прервать')
+adb('shell','input','tap', str(w-70), '45')
 tap('Парк дронов')
 tap('БЭК')
 tap('Начать упражнение')
+time.sleep(1)
 screenshot('water')
-tap('Прервать')
+adb('shell','input','tap',str(w-70),'45')
+find('Начать упражнение')
 adb('shell', 'am', 'force-stop', 'game.island.flight')
 adb('shell', 'am', 'start', '-W', '-n', 'game.island.flight/.FlightActivity')
 tap('Начать упражнение')

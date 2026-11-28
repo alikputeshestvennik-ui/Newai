@@ -761,7 +761,7 @@ function currentGate(flight) {
 
 function arcPoint(p, t) {
   const side = (t - .5) * 90 * p.sign;
-  const forward = 26 + 8 * Math.sin(pi * t);
+  const forward = p.lane + 5 * Math.sin(pi * t);
   return {x: p.origin.x + forward * p.s + side * p.c,
     z: p.origin.z - forward * p.c + side * p.s,
     y: p.origin.y + 7 * Math.sin(t * pi) - 6};
@@ -776,7 +776,7 @@ function updatePulse(f, dt) {
     f.pulseDelay -= dt;
     if (f.pulseDelay > 0) return;
     f.pulse = {origin: {x:f.x, y:f.y, z:f.z}, s:Math.sin(f.heading), c:Math.cos(f.heading),
-      sign: ++f.passes % 2 ? 1 : -1, age: 0, duration: 4.2};
+      sign: ++f.passes % 2 ? 1 : -1, lane:[21,9,15,26][f.passes % 4], age: 0, duration: 4.2};
     f.notice = 'След на горизонте'; f.noticeTime = 2.8;
   }
   const p = f.pulse;
@@ -1436,7 +1436,7 @@ function drawMissionObject(mesh, map, object, time) {
 function makeMissionGeometry(map, objects, time, solids) {
   solids?.clear();
   const mesh = meshBuilder(solids);
-  if (solids === map.fixedSolids) for (const light of map.lights) {
+  if (solids && solids === map.fixedSolids) for (const light of map.lights) {
     const y=map.ground(light.x,light.z), lit=!isInactive(light.supply);
     const ring=(level,base,top,height,color)=>mesh.cylinder(light.x,y+level,light.z,base,top,height,color);
     ring(0,2.8,2.2,1.1,siteDark);ring(1.1,2.1,1.45,7.6,white);
@@ -2576,6 +2576,8 @@ function tickFlight(now, time) {
     }
   }
   followFlight();
+  if (now < (flight.nextReadout ?? 0)) return gate;
+  flight.nextReadout = now + 105;
   const heightAboveSurface = flight.y - flightHeightAt(map, flight.x, flight.z) - 1.8;
   ui('flightRange').textContent = `${Math.round(distance(flight, gate) * metersPerUnit)} м`;
   ui('flightHeight').textContent = `${Math.round(Math.max(0, heightAboveSurface) * metersPerUnit)} м`;

@@ -73,4 +73,6 @@ jobs:
         if: always()
         with:
           name: Cockpit-screens
-          path: '*.png'
+          path: |
+            *.png
+            android.log
