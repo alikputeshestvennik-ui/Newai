@@ -901,10 +901,11 @@ function meshBuilder(solids) {
       z + dx * width / 2 * sin + dz * depth / 2 * cos
     ]);
     const top = corners.map(([px, py, pz]) => [px, py + height, pz]);
-    quad(...top, topColor);
+    const cladding=width>4 && depth>3 && height>1.2 ? -2 : 0;
+    quad(...top, topColor,cladding);
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4;
-      quad(corners[i], corners[j], top[j], top[i], color);
+      quad(corners[i], corners[j], top[j], top[i], color,cladding);
     }
   }
   function cylinder(x, y, z, radius, topRadius, height, color, topColor = color) {
@@ -948,7 +949,7 @@ function meshBuilder(solids) {
 
 function makeGeometry(map, sparse = false) {
   map.scenery = new Map();
-  const {triangle, quad, prism, crown, ribbon, finish} = meshBuilder(map.scenery);
+  const {triangle, quad, prism, cylinder, crown, ribbon, finish} = meshBuilder(map.scenery);
   const {cities, forests, bridges, ground, phase, random} = map;
   const spacing = sparse ? 18 : step;
   const surface = new Float32Array((span / spacing + 1) ** 2);
@@ -1082,8 +1083,28 @@ function makeGeometry(map, sparse = false) {
     }
   }
 
-  for (const forest of forests) {
-    for (let i = 0; i < (sparse ? 28 : 420); i++) {
+  // The flight school shares a road with the nearest mainland settlement.
+  const apron = {x:-extent+66,z:extent-72};
+  route(apron, nearestTo(cities.slice(3),apron),1.6);
+  const hangar = {x:apron.x+11,z:apron.z+5};
+  const base=ground(hangar.x,hangar.z);
+  function arch(t,end) {
+    return [hangar.x+Math.cos(t)*5.6,base+.3+Math.sin(t)*5.4,hangar.z+end];
+  }
+  for(let i=0;i<24;i++) {
+    const a=pi*i/24,b=pi*(i+1)/24;
+    quad(arch(a,-8),arch(b,-8),arch(b,8),arch(a,8),siteBase,-2);
+    for(const end of [-8,8]) triangle(arch(a,end),arch(b,end),[hangar.x,base,end+hangar.z],siteDark,-2);
+  }
+  addSolid(map.scenery,hangar.x,base,hangar.z,10,5,16,0);
+  for(let j=0;j<4;j++) {
+    const x=apron.x-10+j*8,z=apron.z-8-j*6,level=ground(x,z);
+    cylinder(x,level,z,.23,.15,4.5,siteDark);
+    quad([x-1.7,level+5,z-.7],[x+1.7,level+5,z-.7],[x+1.7,level+4.3,z+.7],[x-1.7,level+4.3,z+.7],rgb(0x344c5c));
+  }
+  const orchard=[{x:apron.x-14,z:apron.z-28,radius:16},{x:apron.x+50,z:apron.z-21,radius:23}];
+  for (const forest of [...forests,...orchard]) {
+    for (let i = 0; i < (sparse ? 28 : orchard.includes(forest) ? 67 : 420); i++) {
       const angle = random() * 2 * pi, r = Math.sqrt(random()) * forest.radius;
       const x = forest.x + Math.cos(angle) * r, z = forest.z + Math.sin(angle) * r;
       if (Math.max(Math.abs(x), Math.abs(z)) > extent - 2) continue;
@@ -1298,11 +1319,12 @@ function drawMissionObject(mesh, map, object, time) {
       const a = i * 2.4 + object.id;
       const r = size * (.16 + .10 * (i % 5));
       const h = .38 + size * .09 * (i % 3);
-      prism(x + Math.sin(a) * r, base, z + Math.cos(a) * r, size * .33, h, size * .21,
-        i % 3 ? ash : siteBase, a);
+      const cx=x+Math.sin(a)*r, cz=z+Math.cos(a)*r;
+      const plate=t=>[cx+Math.cos(t)*size*.22,base+.12+Math.sin(t+a)*h*.35,cz+Math.sin(t)*size*.14];
+      for(let j=0;j<6;j++) mesh.triangle(plate(j*pi/3+a),plate((j+1)*pi/3+a),[cx,base+h,cz],j%3?ash:siteBase);
     }
     if (wreck) {
-      prism(x, base, z, size * 1.3, .24, size * .85, ash, bearing);
+      mesh.cylinder(x, base, z, size*.64, size*.60, .16, ash);
       if (object.kind === 'ship') beam(at(-2, .35), at(.6, 1.5, .4), .55, .5, siteDark);
       else beam(at(-size * .42, base + 2), at(size * .38, base + .25, .6), .75, .8, siteDark);
       return;
@@ -1837,6 +1859,7 @@ function createRenderer(gl) {
     uniform sampler2D groundPhoto;
     uniform sampler2D skyPhoto;
     uniform sampler2D treePhoto;
+    uniform sampler2D metalPhoto;
     uniform float clockTime;
     uniform vec3 center;
     vec3 skyColor(vec3 ray) {
@@ -1871,7 +1894,11 @@ function createRenderer(gl) {
       vec3 light = normalize(vec3(-0.64, 1.0, -0.38));
       float lambert = max(dot(normalize(vNormal), light), 0.0);
       vec3 color = vColor * (0.62 + 0.43 * lambert);
-      if (vMaterial < -.5) {
+      if (vMaterial < -1.5) {
+        vec2 panel=abs(vNormal.y)>.80?p.xz:vec2(p.x+p.z,p.y);
+        vec3 metal=texture2D(metalPhoto,panel*.36).rgb;
+        color=mix(vColor*.74,metal,.53)*(.72+.3*lambert);
+      } else if (vMaterial < -.5) {
         vec3 closeDetail = texture2D(groundPhoto,p.xz*.075).rgb;
         vec3 broadDetail = texture2D(groundPhoto,vec2(-p.z,p.x)*.012).rgb;
         float beach = 1.0-smoothstep(.5,4.0,p.y);
@@ -1928,6 +1955,7 @@ function createRenderer(gl) {
   };
   configure(0,'groundPhoto',[96,111,78,255],'art/grass.jpg');
   configure(1,'skyPhoto',[157,185,202,255],'art/sky.jpg');
+  configure(3,'metalPhoto',[122,127,124,255],'art/metal.jpg');
   configure(2,'treePhoto',[66,94,58,255],null,treeTexture());
   const meshes = Array.from({length: 6}, () => ({buffer: gl.createBuffer(), count: 0}));
   const smokeBuffer = new Float32Array((refineryLayout.stacks.length + 1) * puffsPerStack * smokeCorners.length * 10);
@@ -2560,7 +2588,7 @@ function tickFlight(now, time) {
   if (flight.noticeTime > 0) {
     hint = flight.notice;
   } else if (!flight.course && (flight.started || flight.isBoat)) {
-    hint = flight.isBoat ? 'Ведите БЭК к метке.' : flight.y > gate.y + gateTolerance
+    hint = flight.isBoat ? 'Следуйте к следующему створу.' : flight.y > gate.y + gateTolerance
       ? 'Метка ниже. Снизьтесь.' : flight.y < gate.y - gateTolerance ? 'Метка выше. Наберите высоту.' : 'Следуйте к метке.';
   } else if (flight.isBoat) {
     hint = flight.started ? 'Ведите катер между буями.' : 'Слева проведите вверх для хода. Справа задайте курс.';
@@ -2875,14 +2903,14 @@ function refreshSectors() {
   const selected=options.includes(selectedObject)?selectedObject:options[0];
   const select=ui('sectorSelect');
   select.replaceChildren(...options.map(o=>{
-    const option=document.createElement('option'); option.value=String(o.id); option.textContent=o.title; return option;
+    const option=document.createElement('option'); option.value=String(o.id); if(o===selected) option.selected=true; option.textContent=o.title; return option;
   }));
   if(!options.length) {
     const option=document.createElement('option');
     option.textContent=mission.victory?'Глава завершена':'Нет заданий · смените аппарат';
     select.append(option);
   }
-  if(selected) select.value=String(selected.id);
+
   selectObject(selected);
   previewFlight=createFlight(map, mission.gear, selected?undefined:trainingCourse(map,mission.gear),selected,selected&&sortie(map,mission,selected));
   Object.assign(camera,{x:previewFlight.x,y:previewFlight.y+.7,z:previewFlight.z});
