@@ -1,0 +1,2955 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101918">
+<title>Островной район · Оператор БПЛА</title>
+<style>
+:root{color-scheme:dark;--bg:#101918;--panel:#172220;--line:#34423b;--muted:#a5b5aa;--ink:#f4f4e7;--lime:#d8f485;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}button{font:inherit;cursor:pointer}button:focus-visible,canvas:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.top{height:65px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,4vw,64px);gap:12px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:.015em}.mark{display:grid;place-items:center;width:31px;height:31px;border:1px solid #71834e;border-radius:8px;color:var(--lime);font-size:21px}.chapter,.overline,.code,.scale,.key{font:11px var(--mono);letter-spacing:.105em;text-transform:uppercase}.chapter{color:var(--muted)}.chapter::before{content:'';display:inline-block;width:6px;height:6px;margin-right:8px;border-radius:50%;background:var(--lime);vertical-align:2px}
+main{padding:clamp(22px,4vw,48px) clamp(14px,4vw,64px) 20px;max-width:1760px;margin:auto}.intro{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:0 0 22px}.overline{color:var(--lime);margin:0 0 8px}h1{font-size:clamp(32px,5vw,64px);line-height:1;letter-spacing:-.055em;margin:0;font-weight:780}.intro p:last-child{font-size:14px;margin:10px 0 0;color:var(--muted)}.code{color:var(--muted);padding:8px 10px;border:1px solid var(--line);border-radius:5px;white-space:nowrap}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:16px}.viewport,.side{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}.viewport{position:relative;min-height:570px;height:calc(100svh - 235px);max-height:950px;background:#143736;isolation:isolate}.viewport canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}.viewport canvas:active{cursor:grabbing}.zoom{position:absolute;right:15px;bottom:15px;display:grid;gap:5px}.zoom button{height:37px;width:39px;color:var(--ink);background:#101918eb;border:1px solid #6b857675;border-radius:6px;font-size:19px}.zoom button:hover{filter:brightness(1.2)}.mapnote{position:absolute;bottom:15px;left:15px;color:#eff6e7;background:#101918e0;border:1px solid #6b85765c;border-radius:6px;padding:8px 10px;font:11px var(--mono);pointer-events:none}.mapnote .scale{display:block;margin-top:5px;border-top:2px solid #f4f4e7;padding-top:4px;text-align:center}.side{padding:16px;align-self:stretch;display:flex;flex-direction:column}.side h2{font-size:14px;margin:0 0 11px}.minimap{border:1px solid var(--line);border-radius:8px;display:block;width:100%;height:auto;background:#183738}.caption{margin:8px 0 16px;color:var(--muted);font:11px var(--mono);letter-spacing:.045em}.legend{list-style:none;margin:0;padding:0;display:grid;gap:8px}.legend li{display:flex;align-items:center;gap:8px;color:#e3eadf;font-size:13px}.legend i{display:block;width:9px;height:9px;border-radius:2px;background:var(--swatch)}.legend strong{margin-left:auto;color:var(--muted);font:11px var(--mono)}.action{margin-top:auto;padding-top:16px;border-top:1px solid var(--line)}.help{color:var(--muted);font-size:12px;margin:10px 0 0;line-height:1.5}.side .legend{margin-bottom:16px}#summary{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr) 215px}.viewport{min-height:480px}.side{padding:12px}}
+@media(max-width:660px){.top{height:53px}.chapter{font-size:9px}.intro{margin-bottom:15px}.intro p:last-child{font-size:12px}.code{display:none}.layout{grid-template-columns:1fr;gap:12px}.viewport{min-height:375px;height:59svh}.side{display:grid;grid-template-columns:minmax(110px,1fr) minmax(120px,1fr);column-gap:14px;align-items:start}.side h2{grid-row:1}.minimap{grid-column:1;grid-row:2}.caption{grid-column:1;grid-row:3;margin-bottom:0}.legend{grid-column:2;grid-row:2;height:100%;align-content:center}.action{grid-column:1/-1;grid-row:4;margin-top:13px}.help{margin-bottom:0}}
+[hidden]{display:none!important}
+.viewport .pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.pin{position:absolute;left:0;top:0;width:34px;height:34px;padding:0;display:grid;place-items:center;pointer-events:auto;border:0;background:transparent;color:var(--pin);font:700 10px var(--mono)}
+.pin span{display:grid;place-items:center;min-width:22px;height:22px;padding:0 4px;background:#101918ed;border:1px solid currentColor;border-radius:6px;box-shadow:0 2px 4px #10191880}
+.pin[aria-pressed=true] span{color:#101918;background:var(--pin);box-shadow:0 0 0 2px #101918}
+.pin:hover,.pin:focus-visible,.pin[aria-pressed=true]{z-index:2}
+.pin.featured span{border-width:2px}
+.object-defense{display:flex;gap:4px}
+.object-defense span{height:4px;flex:1;background:#414b43;border-radius:2px}
+.object-defense .charged{background:#f1b67c}
+.zoom,.mapnote{z-index:3}
+.object-panel{grid-column:1/-1;margin:0 0 16px;padding:13px 0 0;border-top:1px solid var(--line);min-width:0}
+.object-panel h2{margin:0}
+.object-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.object-count,.object-status{color:var(--muted);font-size:12px}
+.object-filter{display:block;width:100%;padding:8px 9px;border:1px solid #5f7468;border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:13px}
+.object-list{display:grid;gap:3px;max-height:156px;overflow:auto;margin:8px 0 0;padding:1px 3px 1px 1px;list-style:none;scrollbar-color:#71834e var(--bg)}
+.object-list button{width:100%;padding:6px 7px;display:flex;align-items:center;gap:7px;text-align:left;font-size:12px;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:5px}
+.object-list button:hover,.object-list button[aria-pressed=true]{background:#26362c;border-color:#465a49}
+.object-list button:focus-visible{outline-offset:-2px}
+.object-list span{flex:0 0 22px;color:var(--pin);font:700 10px var(--mono)}
+.object-card{position:absolute;left:15px;bottom:64px;z-index:3;display:grid;gap:8px;width:min(295px,calc(100% - 76px));padding:11px;background:#101918f7;border:1px solid #6b8576;border-radius:8px}
+.object-card h2{font-size:14px;margin:0;padding-right:25px}
+.object-status{margin:0;line-height:1.4}
+.object-close{position:absolute;right:5px;top:4px;width:30px;height:28px;color:var(--muted);background:transparent;border:0;font-size:19px}
+.object-actions{display:flex;gap:5px;flex-wrap:wrap}
+.object-actions button{padding:6px 9px;border:1px solid #5f7468;border-radius:5px;background:#233229;color:var(--ink);font-size:11px;font-weight:700}
+.object-actions button:hover{background:#354a37}
+.object-actions button:disabled{opacity:.55;cursor:default}
+.object-list button.spent,.pin.spent{--pin:#a4b2a7!important;opacity:.68}
+.pin.marked span,.object-list button.marked{border-color:var(--lime)}
+.mission{margin-bottom:14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.mission-grid{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:12px}
+.mission h2{margin:0 0 4px;font-size:13px}
+.mission p{margin:0;color:var(--muted);font-size:12px;line-height:1.45}
+.mission progress{display:block;width:100%;height:5px;margin:6px 0;accent-color:var(--lime)}
+.mission #missionReport{margin-top:9px;padding-top:8px;border-top:1px solid var(--line);color:var(--ink)}
+.mission .complete h2,.mission[data-victory] #missionReport{color:var(--lime)}
+.mission-fleet{position:absolute;top:12px;left:12px;right:12px;z-index:4;pointer-events:none}
+.fleet-toggle,.fleet-panel{background:#101918f5;border:1px solid #6b8576;border-radius:8px;pointer-events:auto}
+.fleet-toggle{min-height:44px;padding:0 11px;color:var(--ink);font-size:13px;font-weight:750}
+.fleet-toggle span{margin-left:6px;color:var(--lime);font-size:11px}
+.fleet-panel{width:min(370px,100%);margin-top:5px;padding:8px}
+.fleet-choices{display:flex;flex-wrap:wrap;gap:5px}
+.fleet-choices button{min-height:44px}
+.training{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:12px;padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.training p{margin:0;font-size:13px;line-height:1.45}
+.training-progress{color:var(--lime);font-weight:700}
+.training-actions{display:flex;gap:5px;flex-wrap:wrap}
+.training-actions .mission-step{min-height:40px;margin:0}
+#startLesson,#startMission{background:var(--lime);color:var(--bg)}
+.training:has(#startMission:not([hidden])) #startLesson{background:var(--bg);color:var(--ink)}
+.layout[data-training]{grid-template-columns:minmax(0,1fr)}
+.fleet-choices button,.mission-step{padding:6px 8px;border:1px solid #6b8576;border-radius:5px;background:#101918f5;color:var(--ink);font-size:11px;font-weight:700;pointer-events:auto}
+.fleet-choices button[aria-pressed=true]{background:var(--lime);color:#1a2616;border-color:var(--lime)}
+.fleet-choices button[data-passed]::after{content:" ✓"}
+.fleet-choices button[data-blocked]{border-style:dashed}
+.fleet-status{margin:7px 0 0;color:var(--muted);font-size:12px;line-height:1.35}
+.mission-step{margin-top:6px}
+.mission-step:disabled{opacity:.55;cursor:default}
+@media(max-width:660px){.mission-grid{grid-template-columns:1fr 1fr;gap:9px}.mission-logistics{grid-column:1/-1}.mission-fleet{left:9px;right:9px}.fleet-choices button{padding:6px}}
+@media(max-width:660px){.object-panel{grid-row:4;margin:13px 0 0}.side .action{grid-row:5}.object-card{left:9px;bottom:62px}.object-list{max-height:132px}}
+.viewport{scroll-margin-block:8px}
+.viewport.is-flying{min-height:0;height:calc(100svh - 16px);overscroll-behavior:contain}
+.viewport.is-flying canvas{cursor:default}.viewport.is-flying{background:linear-gradient(#548cb3 0%,#a6c5ca 55%,#b6c8bb 100%)}
+.flight-art{position:absolute;inset:0;z-index:1;pointer-events:none}
+.flight-hud{position:absolute;inset:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) auto max(12px,env(safe-area-inset-left));z-index:2;display:flex;align-items:start;justify-content:space-between;gap:8px;pointer-events:none}
+.flight-readout{width:min(370px,100%);padding:10px 12px;border:1px solid #6b8576;border-radius:9px;background:#101918f2}
+.flight-readout h2{margin:0 0 8px;font-size:14px;line-height:1.3}
+.flight-metrics{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 8px}
+.flight-metrics div{min-width:72px}
+.flight-metrics dt,.flight-fuel,.flight-instruction{color:var(--muted);font-size:11px}
+.flight-metrics dd{margin:2px 0 0;font:700 14px var(--mono);color:var(--lime)}
+.flight-fuel{display:flex;align-items:center;gap:8px}
+.flight-fuel progress{width:90px;height:8px;accent-color:var(--lime)}
+.flight-instruction{margin:7px 0 0;line-height:1.4}
+.flight-hud button,.flight-lift button{border:1px solid #6b8576;border-radius:8px;background:#101918f2;color:var(--ink);font-size:12px;font-weight:750;pointer-events:auto}
+.flight-hud button{min-height:44px;padding:0 10px}
+.flight-controls{position:absolute;inset:auto max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));z-index:2;display:flex;align-items:end;justify-content:space-between;gap:12px;pointer-events:none;user-select:none}
+.flight-controls p{margin:4px 0 0;color:var(--ink);text-align:center;font-size:11px;text-shadow:0 1px 3px #101918}
+.flight-stick{position:relative;display:grid;place-items:center;width:clamp(90px,24vw,124px);aspect-ratio:1;border:1px solid #94af9a;border-radius:50%;background:#101918c9;pointer-events:auto;touch-action:none;cursor:grab}
+.flight-stick::before,.flight-stick::after{content:'';position:absolute;background:#81978a55}
+.flight-stick::before{width:1px;height:82%}
+.flight-stick::after{width:82%;height:1px}
+.flight-stick span{z-index:1;width:39%;aspect-ratio:1;border:2px solid var(--lime);border-radius:50%;background:#2c4234;pointer-events:none}
+.flight-lift{display:grid;gap:5px}
+.flight-lift button{min-width:47px;min-height:44px;font-size:22px;touch-action:none}
+.flight-lift button[data-pressed]{background:var(--lime);color:var(--bg)}
+@media(max-height:480px){.flight-stick{width:90px}.flight-readout{padding:7px 9px}.flight-readout h2,.flight-metrics{margin-bottom:4px}.flight-instruction{margin-top:4px}}
+.flight-hull{margin:0 0 5px;font:700 11px var(--mono);color:#e2eacc}
+.flight-readout{width:auto;max-width:min(340px,72%);background:#101918ce}
+.viewport.is-flying{position:fixed;inset:0;width:100%;height:100dvh;max-height:none;border:0;border-radius:0;z-index:10}
+body:has(.is-flying){overflow:hidden}
+.flight-hud [data-alert]{color:#ffd69a}
+@media(max-height:480px){.flight-readout h2{font-size:12px}.flight-metrics div{min-width:50px}#flightKeys{display:none}}
+/* Full-screen cockpit and touch surfaces */
+main,.layout,.layout[data-training]{display:block;max-width:none;padding:0;margin:0}
+body{overflow:hidden}.top,.intro,.side,.zoom,.mapnote,#pins,#closeObject{display:none!important}
+.viewport,.viewport.is-flying{position:fixed;inset:0;width:100%;height:100%;height:100dvh;min-height:0;max-height:none;border:0;border-radius:0;background:linear-gradient(#698da9,#cad4d0 58%,#687d64)}
+.viewport canvas{cursor:default}#mapControls::before{content:'';position:absolute;inset:45% 0 0;background:linear-gradient(transparent,#101b20a8);pointer-events:none}
+.mission-fleet{inset:max(15px,env(safe-area-inset-top)) auto auto max(18px,env(safe-area-inset-left));width:min(370px,80vw)}
+.fleet-toggle,.fleet-panel,.flight-readout,.flight-hud button{background:#132020df;border-color:#e8ecd24a}
+.training,#sectorDock,.object-card{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));border:0;margin:0;padding:0;background:transparent;text-shadow:0 2px 8px #000}
+.training{display:grid;max-width:85vw;gap:12px}.training h1{font-size:clamp(23px,4vw,42px);margin:4px 0 7px;font-weight:670}
+.training .training-progress,#sectorDock label{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:#e2f5bb}
+.training-actions .mission-step,.object-actions button{font-size:14px;min-height:40px;padding:7px 16px}
+#sectorDock{bottom:110px;display:grid;gap:6px;width:min(320px,78vw)}.object-card{width:min(460px,86vw);min-height:76px}
+.object-card h2,.object-defense{display:none}.object-status{color:white}.object-actions button{background:var(--lime);color:#18231a}
+#briefToggle{position:absolute;right:18px;top:15px}.mission{display:none;position:absolute;top:65px;right:18px;z-index:5;width:min(465px,85vw);background:#101e20f5;max-height:72dvh;overflow:auto}
+body.briefing .mission{display:block}
+.flight-controls{inset:0;z-index:2;display:flex;gap:0}
+.touchZone{position:relative;width:50%;height:100%;touch-action:none;pointer-events:auto;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.pad{display:none;position:absolute;transform:translate(-50%,-50%);width:86px;height:86px;border:1px solid #eef6e29c;border-radius:50%;background:#12202058;pointer-events:none}
+.pressed .pad{display:block}#powerZone .pad{width:28px;height:92px;border-radius:14px}.pad i{position:absolute;left:50%;top:50%;width:22px;height:22px;border-radius:50%;background:#ecffd6b8;border:1px solid #fff}
+.flight-hud{z-index:3;inset:12px 14px auto}.flight-readout{border:0;background:linear-gradient(100deg,#112023dc,#152326a6);padding:8px 12px;max-width:70vw}
+.flight-hud button{background:#132020c9}#flightKeys{margin-top:4px}@media(pointer:coarse){#flightKeys{display:none}}
+@media(max-height:430px){.flight-readout h2{font-size:12px}.flight-metrics{gap:10px}.flight-hull,.flight-fuel{display:inline-flex;margin:0 6px 0 0}.training{gap:6px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand"><span class="mark" aria-hidden="true">⌖</span>Оператор БПЛА</div><div class="chapter" id="chapter">Учебный центр</div></header>
+<main>
+  <div class="intro" id="trainingIntro"><div><h1>Учебный центр</h1><p>Освойте пять аппаратов перед первой миссией.</p></div></div>
+  <section class="training" id="training" aria-label="Подготовка">
+    <div>
+      <p class="training-progress" id="trainingProgress"></p><h1 id="lessonTitle"></h1>
+      <p id="trainingReport" role="status"></p>
+    </div>
+    <div class="training-actions">
+      <button class="mission-step" type="button" id="startLesson">Начать упражнение</button>
+      <button class="mission-step" type="button" id="startMission" hidden>К миссии →</button>
+    </div>
+  </section>
+  <div class="intro" id="missionIntro" hidden><div><h1>Островной район</h1><p>Демилитаризуйте остров или изолируйте его и добейтесь мира.</p></div><div class="code" id="seed"></div></div>
+  <section class="mission" id="mission" aria-label="Цели миссии" hidden>
+    <div class="mission-grid">
+      <div id="clearGoal"><h2>Ликвидация контингента</h2><progress id="clearProgress" aria-label="Ликвидация контингента"></progress><p id="clearDetail"></p></div>
+      <div id="isolateGoal"><h2>Изоляция острова</h2><progress id="isolateProgress" aria-label="Изоляция острова"></progress><p id="isolateDetail"></p></div>
+      <div class="mission-logistics"><h2>Поддержка с материка</h2><p id="supportDetail"></p><button class="mission-step" type="button" id="advanceTurn">Пропустить ход</button> <button class="mission-step" type="button" id="restartMission" hidden>Начать заново</button></div>
+    </div>
+    <p id="missionReport" role="status"></p>
+  </section>
+  <div class="layout" id="layout" data-training>
+    <section class="viewport" aria-label="Интерактивная карта">
+      <canvas id="scene" tabindex="0" aria-label="Карта острова. Стрелки вращают камеру, плюс и минус меняют масштаб." ></canvas>
+      <canvas class="flight-art" id="flightArt" aria-hidden="true" hidden></canvas>
+      <section class="flight-hud" id="flightHud" aria-label="Приборы полёта" hidden>
+        <div class="flight-readout">
+          <h2 id="flightTitle"></h2>
+          <dl class="flight-metrics">
+            <div><dt id="flightRangeLabel">До кольца</dt><dd id="flightRange"></dd></div>
+            <div id="flightHeightMetric"><dt>Высота</dt><dd id="flightHeight"></dd></div>
+            <div><dt>Мощность</dt><dd id="flightSpeed"></dd></div>
+          </dl>
+          <p class="flight-hull" id="flightHull"></p>
+          <label class="flight-fuel">Заряд <progress id="flightPower" max="100"></progress><span id="flightPowerText"></span></label>
+          <p class="flight-instruction" id="flightHint" role="status"></p>
+          <p class="flight-instruction" id="flightKeys">WASD / стрелки · E вверх, Q вниз</p>
+        </div>
+        <button type="button" id="endFlight">Прервать</button>
+      </section>
+      <div class="flight-controls" id="flightControls" hidden>
+        <div class="touchZone" id="powerZone" aria-label="Мощность"><div class="pad"><i></i></div></div>
+        <div class="touchZone" id="lookZone" aria-label="Ориентация"><div class="pad"><i></i></div></div>
+      </div>
+      <div id="mapControls"><button type="button" id="briefToggle" class="fleet-toggle" hidden>Задание</button>
+      <div class="pins" id="pins" role="group" aria-label="Объекты на карте"></div>
+      <div class="mission-fleet">
+        <button type="button" class="fleet-toggle" id="fleetToggle" aria-expanded="false" aria-controls="fleetPanel">Парк дронов <span id="selectedGear"></span></button>
+        <div class="fleet-panel" id="fleetPanel" hidden>
+          <div class="fleet-choices" id="fleet" role="group" aria-label="Парк игрока"></div>
+          <p class="fleet-status" id="fleetStatus"></p>
+        </div>
+      </div>
+      <div id="sectorDock" hidden><label for="sectorSelect">Задание на вылет</label><select id="sectorSelect" class="object-filter"></select></div>
+      <section class="object-card" id="objectCard" aria-labelledby="objectTitle" hidden>
+        <button class="object-close" id="closeObject" type="button" aria-label="Закрыть карточку">×</button>
+        <h2 id="objectTitle"></h2>
+        <p class="object-status" id="objectStatus" role="status"></p>
+        <div class="object-defense" id="objectDefense" aria-hidden="true" hidden></div>
+        <div class="object-actions" id="objectActions"></div>
+        <p class="object-status" id="objectFeedback" hidden></p>
+      </section>
+      <div class="zoom" role="group" aria-label="Масштаб"><button type="button" id="plus" aria-label="Приблизить">+</button><button type="button" id="minus" aria-label="Отдалить">−</button><button type="button" id="reset" aria-label="Сбросить камеру">↺</button></div>
+      <div class="mapnote"><span id="mode">Обзор района</span><span class="scale" id="scale"></span></div>
+      </div>
+    </section>
+    <aside class="side" id="missionSide" aria-label="Мини-карта и условные обозначения" hidden>
+      <h2>Схема района</h2>
+      <canvas id="mini" class="minimap" width="320" height="280" role="img" aria-label="Схема района с мостами, НПЗ и передвижными целями. Север вверху."></canvas>
+      <p class="caption" id="miniCaption"></p>
+      <ul class="legend">
+        <li><i style="--swatch:#e1b98e"></i>Города <strong id="cities"></strong></li>
+        <li><i style="--swatch:#82a861"></i>Леса</li>
+        <li><i style="--swatch:#52a9a0"></i>Водоёмы <strong id="lakes"></strong></li>
+        <li><i style="--swatch:#eddfab"></i>Мосты <strong id="bridges"></strong></li>
+        <li><i style="--swatch:#f1b67c"></i>Арочный мост</li>
+        <li><i style="--swatch:#f4bd88"></i>НПЗ</li>
+      </ul>
+      <section class="object-panel" aria-labelledby="objectHeading">
+        <div class="object-heading"><h2 id="objectHeading">Объекты миссии</h2><span class="object-count" id="objectCount"></span></div>
+        <select class="object-filter" id="objectFilter" aria-label="Категория объектов">
+          <option value="all">Все объекты</option>
+          <option value="infrastructure">Инфраструктура</option>
+          <option value="military">Военные комплексы</option>
+          <option value="mobile">Передвижные подразделения</option>
+          <option value="water">Корабли и береговая оборона</option>
+        </select>
+        <ul class="object-list" id="objectList"></ul>
+      </section>
+      <div class="action"><p class="help" id="help">Перетаскивайте, чтобы вращать диораму. Для масштаба используйте колесо мыши или жест двумя пальцами.</p></div>
+    </aside>
+  </div>
+  <div id="summary" role="status"></div>
+</main>
+<script>
+'use strict';
+
+const mapScale = 3;
+const extent = 180 * mapScale;
+const step = 6;
+const initialSeed = 48721;
+const span = extent * 2;
+const metersPerUnit = 10;
+const sideKm = (span * metersPerUnit / 1000).toLocaleString('ru-RU');
+const mapSize = `${sideKm} × ${sideKm} км`;
+const pi = Math.PI;
+const scene = document.querySelector('#scene');
+const mini = document.querySelector('#mini');
+const viewport = document.querySelector('.viewport');
+const ui = id => document.getElementById(id);
+const rgb = hex => [hex >> 16, (hex >> 8) & 255, hex & 255].map(channel => channel / 255);
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const mix = (a, b, rate) => a + (b - a) * rate;
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const isNear = (a, x, z, limit) => (a.x - x) ** 2 + (a.z - z) ** 2 < limit ** 2;
+const vector = (from, to) => to.map((value, axis) => value - from[axis]);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const normalized = v => {
+  const length = Math.hypot(...v) || 1;
+  return v.map(n => n / length);
+};
+
+function randomFor(seed) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function channelAt(landType, bearing) {
+  let inner = 64 * mapScale, outer = 100 * mapScale;
+  const landAt = radius => {
+    const {x, z} = polar(radius, bearing);
+    return landType(x, z);
+  };
+  while (landAt(inner + 1).island > 0) inner++;
+  while (landAt(outer + 1).mainland <= 0) outer++;
+  return {inner, outer};
+}
+
+function createMap(seed) {
+  const random = randomFor(seed);
+  const phase = random() * 2 * pi;
+  const angle = (random() - 0.5) * 0.64;
+  const rotate = (x, z) => ({
+    x: mapScale * (x * Math.cos(angle) - z * Math.sin(angle)),
+    z: mapScale * (x * Math.sin(angle) + z * Math.cos(angle))
+  });
+  const cities = [[-44, -30], [43, -25], [15, 48], [-110, 85], [114, -89]].map(([x, z], i) => ({
+    ...rotate(x + (random() - 0.5) * 12, z + (random() - 0.5) * 12),
+    radius: (i === 2 ? 21 : 15) + random() * 5,
+    large: i === 2
+  }));
+  const lakes = [[-23, 9], [22, -45]].map(([x, z], i) => ({
+    ...rotate(x + (random() - 0.5) * 7, z + (random() - 0.5) * 7),
+    rx: ((i ? 8 : 14) + random() * 4) * mapScale,
+    rz: ((i ? 6 : 9) + random() * 3) * mapScale
+  }));
+  const forests = [[-48, 39], [-44, -9], [37, 11], [49, 51], [33, -54], [-20, -55], [-117, -83],
+    [114, 65], [-66, 134], [52, -128], [102, 113], [-107, 115]].map(([x, z]) => ({
+    ...rotate(x + (random() - 0.5) * 12, z + (random() - 0.5) * 12),
+    radius: (17 + random() * 13) * mapScale
+  }));
+
+  function landType(x, z) {
+    const bearing = Math.atan2(z, x);
+    const radial = Math.hypot(x, z);
+    const shore = 80 + 6 * Math.sin(3 * bearing + phase) + 5 * Math.cos(5 * bearing - phase)
+      + 2.4 * Math.sin(9 * bearing + phase);
+    const mainland = 112 + 6 * Math.cos(4 * bearing + phase) + 4 * Math.sin(7 * bearing - phase);
+    return {island: shore * mapScale - radial, mainland: radial - mainland * mapScale};
+  }
+
+  function ground(x, z) {
+    const land = landType(x, z);
+    const coast = Math.max(land.island, land.mainland);
+    if (coast <= 0) return coast;
+    const relief = Math.sin(x * .052 + phase) * Math.cos(z * .04 - phase) * 5
+      + Math.sin((z + x) * .088) * 1.9;
+    let height = 1 + clamp(coast / 19, 0, 1) * (7 + relief + Math.max(0, coast / mapScale - 25) * .082);
+    for (const city of cities) {
+      const distanceToCity = Math.hypot(x - city.x, z - city.z);
+      height = mix(6, height, clamp((distanceToCity - city.radius * .56) / city.radius, 0, 1));
+    }
+    for (const [i, lake] of lakes.entries()) {
+      const bearing = Math.atan2(z - lake.z, x - lake.x);
+      const lakeDistance = Math.hypot((x - lake.x) / lake.rx, (z - lake.z) / lake.rz)
+        - .08 * Math.sin(3 * bearing + i + phase) - .06 * Math.cos(5 * bearing - phase);
+      height = Math.min(height, (lakeDistance - 1) * 19);
+    }
+    return height;
+  }
+
+  const bridges = Array.from({length: 4}, (_, index) => {
+    const bearing = index * pi / 2 + angle;
+    const {inner, outer} = channelAt(landType, bearing);
+    const a = polar(inner - 8, bearing), b = polar(outer + 8, bearing);
+    const center = polar((inner + outer) / 2, bearing);
+    const arch = index === 0;
+    const deck = Math.max(arch ? 5.5 : 3.5, ground(a.x, a.z) + .5, ground(b.x, b.z) + .5);
+    const maxDefense = arch ? 5 : 3;
+    return {a, b, center, bearing, deck, arch, inner, outer, maxDefense, defense: maxDefense};
+  });
+  const map = {seed, phase, cities, lakes, forests, bridges, ground, landType, random};
+  addMissionObjects(map, rotate);
+  return map;
+}
+
+const refineryLayout = {
+  halfX: 34, halfZ: 24,
+  stacks: [{x: -26, z: -11, height: 21}, {x: -12, z: -16, height: 24}, {x: 2, z: -12, height: 18}]
+};
+
+const objectKinds = {
+  station: {group: 'infrastructure', color: '#ffda85', icon: 'ЭС', height: 9},
+  refinery: {group: 'infrastructure', color: '#f4bd88', icon: 'НПЗ', height: 26},
+  energy: {group: 'infrastructure', color: '#ffda85', icon: 'ЭМ', height: 9},
+  bridge: {group: 'infrastructure', color: '#efe3bc', icon: 'М', height: 3},
+  arch: {group: 'infrastructure', color: '#f1b67c', icon: '∩', height: 3},
+  camp: {group: 'military', color: '#ffc39e', icon: 'ВЧ', height: 5},
+  airfield: {group: 'military', color: '#ccddff', icon: 'А', height: 5},
+  harbor: {group: 'military', color: '#abe8ef', icon: 'ВМ', height: 7},
+  command: {group: 'military', color: '#ff9d93', icon: 'Ц', height: 14},
+  defense: {group: 'mobile', color: '#ffc0af', icon: 'П', height: 4},
+  jammer: {group: 'mobile', color: '#e4bcfa', icon: 'Р', height: 5},
+  gun: {group: 'water', color: '#efb298', icon: 'БР', height: 3},
+  ship: {group: 'water', color: '#9de1ef', icon: 'КР', height: 4},
+  reserve: {group: 'mobile', color: '#ffc39e', icon: 'ПД', height: 3}
+};
+
+function polar(radius, bearing) {
+  return {x: radius * Math.cos(bearing), z: radius * Math.sin(bearing)};
+}
+
+function sitePoint(site, along, across) {
+  const cos = Math.cos(site.bearing), sin = Math.sin(site.bearing);
+  return {x: site.x + along * cos - across * sin, z: site.z + along * sin + across * cos};
+}
+
+function addMissionObjects(map, rotate) {
+  const {ground, landType, cities, bridges} = map;
+  const axis = bridges[0].bearing;
+  const random = randomFor(map.seed ^ 0x52a13f91);
+  const objects = [], pads = [], reserved = [];
+  function add(kind, title, position, properties = {}) {
+    const object = {id: objects.length, kind, title, ...position, ...properties};
+    objects.push(object);
+    return object;
+  }
+  const clear = (p, radius) => !cities.some(city => isNear(city, p.x, p.z, city.radius + radius))
+    && !reserved.some(item => isNear(item, p.x, p.z, item.radius + radius));
+  function suitable(p, halfX, halfZ, bearing, zone) {
+    for (const x of [-halfX, 0, halfX]) {
+      for (const z of [-halfZ, 0, halfZ]) {
+        const px = p.x + x * Math.cos(bearing) - z * Math.sin(bearing);
+        const pz = p.z + x * Math.sin(bearing) + z * Math.cos(bearing);
+        if (Math.max(Math.abs(px), Math.abs(pz)) > extent - 3
+          || landType(px, pz)[zone] <= 1.5 || ground(px, pz) <= 2) return false;
+      }
+    }
+    return true;
+  }
+  const pad = (object, halfX, halfZ) => {
+    pads.push({...object, halfX, halfZ, level: ground(object.x, object.z)});
+    reserved.push({...object, radius: Math.hypot(halfX, halfZ)});
+  };
+  const findSite = (center, halfX, halfZ, bearing, zone) => {
+    const radius = Math.hypot(halfX, halfZ);
+    for (let offset = 0; offset <= span + 12; offset += 3) {
+      const samples = Math.max(1, Math.ceil(2 * pi * offset / 3.5));
+      for (let i = 0; i < samples; i++) {
+        const delta = polar(offset, i * 2 * pi / samples);
+        const point = {x: center.x + delta.x, z: center.z + delta.z};
+        if (landType(point.x, point.z)[zone] <= 2 || !clear(point, radius)) continue;
+        for (const heading of [bearing, bearing + pi / 4, bearing + pi / 2, bearing - pi / 4]) {
+          if (!suitable(point, halfX, halfZ, heading, zone)) continue;
+          return {...point, bearing: heading, zone};
+        }
+      }
+    }
+    throw new Error('Не удалось разместить объект в зоне ' + zone);
+  };
+  const fixed = (kind, title, zone, x, z, halfX, halfZ, bearing) => {
+    const center = rotate(x + (random() - .5) * 10, z + (random() - .5) * 10);
+    const object = add(kind, title, findSite(center, halfX, halfZ, bearing, zone));
+    pad(object, halfX, halfZ);
+    return object;
+  };
+
+  const crossingBearing = axis + pi * (.23 + random() * .04);
+  const crossing = channelAt(landType, crossingBearing);
+  const a = polar(crossing.inner - 4, crossingBearing);
+  const b = polar(crossing.outer + 5, crossingBearing);
+  add('energy', 'Энергомост', polar((crossing.inner + crossing.outer) / 2, crossingBearing),
+    {a, b, bearing: crossingBearing});
+  for (const p of [a, b]) reserved.push({...p, radius: 4});
+  for (const [i, bridge] of bridges.entries()) {
+    for (const p of [bridge.a, bridge.b]) reserved.push({...p, radius: 5});
+    const title = ['Восточный арочный мост', 'Южный мост', 'Западный мост', 'Северный мост'][i];
+    add(bridge.arch ? 'arch' : 'bridge', title, bridge.center, {bridge});
+  }
+
+  const harborBearing = axis + pi * (1.24 + random() * .05);
+  const coast = channelAt(landType, harborBearing);
+  const harbor = add('harbor', 'Военно-морская база', polar(coast.inner - 10, harborBearing), {
+    bearing: harborBearing, zone: 'island', dock: polar(coast.inner + 6, harborBearing)
+  });
+  pad(harbor, 7, 6);
+  fixed('airfield', 'Аэродром «Островной»', 'island', 43, 43, 16, 6, axis + .45);
+  fixed('airfield', 'Аэродром «Материковый»', 'mainland', -120, -105, 19, 7, axis + .25);
+  const command = fixed('command', 'Центр принятия решений', 'island', 8, -5, 7, 7, axis);
+  command.state = 'active';
+  fixed('station', 'Электростанция «Островная»', 'island', 42, 35, 6, 5, axis);
+  fixed('station', 'Электростанция «Материковая»', 'mainland', 122, 73, 7, 5, axis);
+  fixed('camp', 'Воинская часть «Северная»', 'island', -10, -60, 6, 5, axis);
+  fixed('camp', 'Воинская часть «Западная»', 'island', -57, 27, 6, 5, axis);
+  fixed('camp', 'Воинская часть «Южная»', 'mainland', 48, 145, 7, 5, axis);
+
+  const mobile = [
+    ['defense', 'ПВО малого класса', 'island', 58, 8],
+    ['defense', 'ПВО среднего класса', 'island', -49, -44],
+    ['defense', 'ПВО тяжёлого класса', 'mainland', 140, -35],
+    ['jammer', 'РЭБ лёгкого класса', 'island', -27, 48],
+    ['jammer', 'РЭБ среднего класса', 'mainland', -144, 13],
+    ['jammer', 'РЭБ тяжёлого класса', 'mainland', 13, -146]
+  ];
+  for (const [i, [kind, title, zone, x, z]] of mobile.entries()) {
+    const object = fixed(kind, title, zone, x, z, 5, 5, axis);
+    pads.pop();
+    object.variant = i % 3;
+    object.motion = {radius: 3, phase: random() * 2 * pi, period: 17 + random() * 15};
+  }
+  const {halfX, halfZ} = refineryLayout;
+  map.refinery = fixed('refinery', 'Нефтеперерабатывающий завод', 'mainland', 75, -142, halfX + 4, halfZ + 4, axis);
+
+  for (const [index, angle] of [.36, -.38].entries()) {
+    const bearing = harborBearing + angle;
+    const {inner, outer} = channelAt(landType, bearing);
+    const coastSite = findSite(polar(inner - 8, bearing), 5, 5, bearing, 'island');
+    reserved.push({...coastSite, radius: 7});
+    add('gun', `Береговой расчёт ${index + 1}`, coastSite, {
+      motion: {radius: 2.5, phase: index * pi, period: 22 + index * 5}
+    });
+    add('ship', index ? 'Сторожевой корабль' : 'Патрульный корабль', polar((inner + outer) / 2, bearing), {
+      bearing: bearing + pi / 2, variant: index, motion: {radius: 3, phase: index * pi, period: 34 + index * 8}
+    });
+  }
+
+  map.reserveSites = Array.from({length: 3}, (_, wave) => bridges.map(bridge => {
+    const bearing = bridge.bearing + .15 + wave * .08;
+    const {inner, outer} = channelAt(landType, bearing);
+    const island = findSite(polar(inner - 14, bearing), 4, 4, bearing, 'island');
+    reserved.push({...island, radius: 6});
+    const mainland = findSite(polar(outer + 12, bearing), 4, 4, bearing, 'mainland');
+    reserved.push({...mainland, radius: 6});
+    return {island, mainland};
+  }));
+
+  function padDistance(site, x, z) {
+    const dx = x - site.x, dz = z - site.z;
+    const along = Math.abs(dx * Math.cos(site.bearing) + dz * Math.sin(site.bearing)) - site.halfX;
+    const across = Math.abs(-dx * Math.sin(site.bearing) + dz * Math.cos(site.bearing)) - site.halfZ;
+    return Math.max(along, across);
+  }
+  map.occupied = (x, z, padding) => pads.some(site => padDistance(site, x, z) < padding);
+  map.ground = (x, z) => {
+    let height = ground(x, z);
+    if (height <= 0) return height;
+    for (const site of pads) {
+      const offset = padDistance(site, x, z);
+      if (offset < 3) height = mix(site.level, height, clamp(offset / 3, 0, 1));
+    }
+    return height;
+  };
+  map.lights = [0,1].map(i=>{
+    const bearing=bridges[0].bearing + .55 + i*.62;
+    const {inner,outer}=channelAt(landType,bearing);
+    return {...polar(i?outer+4:inner-4,bearing), supply:objects.find(o=>o.kind==='station' && o.zone===(i?'mainland':'island'))};
+  });
+  map.objects = objects;
+}
+
+function objectPosition(object, time) {
+  if (object.wreck) return object.wreck;
+  if (!object.motion || isInactive(object)) return object;
+  const {radius, phase, period} = object.motion;
+  const bearing = phase + time * (2 * pi / period);
+  const offset = polar(radius, bearing);
+  return {x: object.x + offset.x, z: object.z + offset.z, bearing: bearing + pi / 2};
+}
+
+const fleet = {
+  fpv: {name: 'FPV', purpose: 'ПВО, РЭБ и береговые расчёты.'},
+  scout: {name: 'Разведчик', purpose: 'Отмечает военные цели для усиленного удара.'},
+  slow: {name: 'Ударный', purpose: 'Инфраструктура и временное отвлечение ПВО.'},
+  jet: {name: 'Реактивный', purpose: 'Военные цели и арочный мост.'},
+  boat: {name: 'БЭК', purpose: 'Безэкипажный катер для поражения кораблей.'}
+};
+const targetRules = {
+  energy: {gear: 'slow', health: 1, role: 'power'},
+  station: {gear: 'slow', health: 2, role: 'power'},
+  bridge: {gear: 'slow', role: 'crossing'},
+  arch: {gear: 'jet', role: 'crossing'},
+  refinery: {gear: 'slow'},
+  camp: {gear: 'jet', health: 2, role: 'garrison'},
+  airfield: {gear: 'jet', health: 2, role: 'garrison'},
+  harbor: {gear: 'jet', health: 2, role: 'garrison'},
+  defense: {gear: 'fpv', health: 1, role: 'garrison'},
+  jammer: {gear: 'fpv', health: 1, role: 'garrison'},
+  gun: {gear: 'fpv', health: 1, role: 'garrison'},
+  ship: {gear: 'boat', health: 2, role: 'garrison'},
+  reserve: {gear: 'jet', health: 2, role: 'reinforcement'},
+  command: {gear: 'jet', role: 'command'}
+};
+const waves = [6, 5, 5];
+const waveCost = 15;
+const refineryCost = 20;
+const refineryPause = 4;
+
+function createMission(map) {
+  for (const object of map.objects) object.health = targetRules[object.kind].health;
+  return {turn: 0, wave: 0, nextWave: waves[0], budget: 100, refineryUntil: 0, gear: 'fpv', victory: ''};
+}
+
+function isInactive(object) {
+  if (object.bridge) return object.bridge.defense === 0;
+  return object.health === 0 || ['offline', 'destroyed', 'peace', 'disarmed'].includes(object.state);
+}
+
+function isMilitaryTarget(object) {
+  return ['garrison', 'reinforcement'].includes(targetRules[object.kind].role);
+}
+
+function missionGoals(map, mission) {
+  const island = map.objects.filter(object => object.zone !== 'mainland' && targetRules[object.kind].role === 'garrison');
+  const reserves = map.objects.filter(object => object.kind === 'reserve');
+  const isolate = map.objects.filter(object => ['power', 'crossing'].includes(targetRules[object.kind].role)
+    || ['camp', 'harbor'].includes(object.kind));
+  const outstandingWaves = waves.length - mission.wave;
+  const fullLeft = [...island, ...reserves].filter(object => !isInactive(object)).length + outstandingWaves;
+  const isolateLeft = isolate.filter(object => !isInactive(object)).length;
+  return {
+    fullLeft, isolateLeft, fullTotal: island.length + waves.length + 1,
+    isolateTotal: isolate.length + 1, outstandingWaves
+  };
+}
+
+function acceptPeace(map, mission, command) {
+  if (mission.victory || missionGoals(map, mission).isolateLeft) return false;
+  for (const object of map.objects) {
+    if (object.zone !== 'mainland' && isMilitaryTarget(object) && !isInactive(object)) object.state = 'disarmed';
+  }
+  command.state = 'peace';
+  mission.victory = 'isolate';
+  mission.turn++;
+  return true;
+}
+
+function launchPressure(map, mission) {
+  return map.objects.filter(object => !isInactive(object) && (object.kind === 'jammer'
+    || (object.kind === 'defense' && (object.suppressedUntil || 0) <= mission.turn))).length;
+}
+
+function shorePressure(map) {
+  return map.objects.filter(object => object.kind === 'gun' && !isInactive(object)).length;
+}
+
+function sortie(map, mission, object) {
+  if (mission.victory || isInactive(object)) return {error: 'Цель недоступна.'};
+  const {gear} = mission;
+  const rule = targetRules[object.kind];
+  let action = 'Начать вылет';
+  if (gear === 'scout' && isMilitaryTarget(object)) {
+    action = 'Вылет на разведку';
+    if (object.marked) return {error: 'Цель уже отмечена.'};
+  } else if (gear === 'slow' && object.kind === 'defense') {
+    action = 'Вылет для отвлечения ПВО';
+    if (object.suppressedUntil > mission.turn) return {error: 'ПВО уже отвлечена.'};
+  } else if (gear !== rule.gear) {
+    return {error: `Для этой цели нужен ${fleet[rule.gear].name}.`};
+  }
+  if (object.kind === 'command') {
+    if (missionGoals(map, mission).fullLeft) return {error: 'Остались военные цели или подкрепления.'};
+    action = 'Вылет к центру';
+  }
+  const pressure = gear === 'fpv' || gear === 'boat' ? 0 : launchPressure(map, mission);
+  if (pressure >= 4) return {error: 'ПВО и РЭБ блокируют запуск.'};
+  const shore = gear === 'boat' ? shorePressure(map) : 0;
+  if (gear === 'boat') action = 'Управлять БЭК';
+  return {action, turns: 1 + Number(pressure > 0 || shore > 0)};
+}
+
+function advanceMission(map, mission, turns) {
+  const events = [];
+  for (let i = 0; i < turns && !mission.victory; i++) {
+    mission.turn++;
+    if (mission.turn === mission.refineryUntil) {
+      map.refinery.state = 'active';
+      events.push('НПЗ возобновил работу.');
+    } else if (mission.turn < mission.refineryUntil) {
+      mission.nextWave++;
+      continue;
+    }
+    if (mission.wave === waves.length) continue;
+    if (mission.budget < waveCost) {
+      mission.wave = waves.length;
+      events.push('У противника закончились средства на новые подкрепления.');
+      continue;
+    }
+    if (mission.turn < mission.nextWave) continue;
+
+    const wave = mission.wave++;
+    const routes = map.bridges.map((_, offset) => (wave + offset) % map.bridges.length);
+    const crossing = routes.find(index => map.bridges[index].defense > 0);
+    const zone = crossing === undefined ? 'mainland' : 'island';
+    const site = map.reserveSites[wave][crossing ?? routes[0]][zone];
+    map.objects.push({id: map.objects.length, kind: 'reserve', title: `Подкрепление ${wave + 1}`,
+      ...site, health: targetRules.reserve.health});
+    mission.budget -= waveCost;
+    mission.nextWave += waves[mission.wave] ?? 0;
+    events.push(zone === 'island' ? 'Подкрепление прибыло на остров.' : 'Подкрепление остановилось на материке. Переправы закрыты.');
+  }
+  return events;
+}
+
+function resolveSortie(map, mission, object, operation) {
+  const {gear} = mission;
+  const {turns} = operation;
+  const launchEvents = advanceMission(map, mission, turns - 1);
+  let result;
+  if (gear === 'scout') {
+    object.marked = true;
+    result = 'Цель отмечена.';
+  } else if (object.kind === 'refinery') {
+    object.state = 'offline';
+    const budgetLoss = Math.min(mission.budget, refineryCost);
+    mission.budget -= budgetLoss;
+    mission.refineryUntil = mission.turn + 1 + refineryPause;
+    result = `НПЗ остановлен на ${refineryPause} хода.`;
+    if (budgetLoss) result += ` Бюджет противника −${budgetLoss}.`;
+  } else if (gear === 'slow' && object.kind === 'defense') {
+    object.suppressedUntil = mission.turn + 5;
+    result = 'ПВО отвлечена на три хода.';
+  } else if (object.kind === 'command') {
+    object.state = 'destroyed';
+    mission.victory = 'clear';
+    result = 'Остров демилитаризован. Центр принятия решений уничтожен.';
+  } else {
+    const damage = object.marked && (gear === 'jet' || gear === 'boat') ? 2 : 1;
+    if (object.bridge) object.bridge.defense = Math.max(0, object.bridge.defense - damage);
+    else object.health = Math.max(0, object.health - damage);
+    result = isInactive(object) ? 'Цель выведена из строя.' : 'Цель повреждена.';
+    if (gear === 'boat' && turns > 1) result += ' Береговой огонь задержал катер на ход.';
+  }
+  if (mission.victory) mission.turn++;
+  return {result, events: [...launchEvents, ...advanceMission(map, mission, 1)]};
+}
+
+const flightProfiles = {
+  fpv: {speed: 13, response: 3.6, endurance: 230},
+  scout: {speed: 15, response: 2.8, endurance: 255},
+  slow: {speed: 11, response: 2.0, endurance: 275},
+  jet: {speed: 21, response: 1.8, endurance: 210},
+  boat: {speed: 9, response: 1.8, endurance: 250}
+};
+const flightCeiling = 84;
+const gateRadius = 14;
+const gateTolerance = 7;
+const flightHeightAt = (map, x, z) => Math.max(0, map.ground(x, z));
+
+function waterPoint(map, bearing) {
+  const {inner, outer} = channelAt(map.landType, bearing);
+  return polar(mix(inner, outer, .55), bearing);
+}
+
+const lessonNames = ['Старт', 'Набор хода', 'Дальний ориентир', 'Левый створ', 'Поворот', 'Смена высоты', 'Береговой маяк', 'Финиш'];
+function trainingCourse(map, gear) {
+  const index = Object.keys(fleet).indexOf(gear);
+  const bearing = map.bridges[0].bearing + .18;
+  if (gear === 'boat') {
+    const start = waterPoint(map, bearing);
+    const gates = Array.from({length: 8}, (_, i) => ({
+      ...waterPoint(map, bearing + (i + 1) * .15), y: 1.4
+    }));
+    return {start, gates};
+  }
+  const start = {x: -extent + 48, z: extent - 50 - index * 8};
+  const offsets = [[.12,-.10],[.27,-.23],[.37,-.40],[.32,-.62],[.47,-.81],[.70,-.78],[.86,-.60],[.99,-.42]];
+  const gates = offsets.map(([dx,dz], i) => {
+    const x = start.x + extent * dx, z = start.z + extent * dz * (1 + index * .07);
+    return {x, z, y: [25,35,43,40,54,37,36,30][i] + index};
+  });
+  return {start, gates};
+}
+
+// Each sector has a game checkpoint in the open channel.
+function sectorCheckpoint(map, object, isBoat) {
+  const bearing = Math.atan2(object.z, object.x) + .17;
+  return {...waterPoint(map, bearing), y: isBoat ? 1.4 : 43, bearing};
+}
+
+function createFlight(map, gear, course, object, operation) {
+  const isBoat = gear === 'boat';
+  const profile = flightProfiles[gear];
+  const checkpoint = object && sectorCheckpoint(map, object, isBoat);
+  const aim = course?.gates[0] ?? checkpoint;
+  const start = course?.start ?? (isBoat ? waterPoint(map, aim.bearing - .8)
+    : {x: aim.x > 0 ? -extent + 48 : extent - 48, z: aim.z > 0 ? -extent + 50 : extent - 50});
+  const {x, z} = start;
+  return {
+    gear, isBoat, object, operation, course, checkpoint,
+    boatGates: !course && isBoat ? [.2,.4,.6].map(d=>({...waterPoint(map,aim.bearing-.8+d),y:1.4})) : [], gateIndex: 0, profile,
+    x, z, y: isBoat ? 1.4 : flightHeightAt(map, x, z) + 2.2,
+    vx: 0, vy: 0, vz: 0, started: false, fuel: profile.endurance, power: 0, lookPitch: 0,
+    heading: Math.atan2(aim.x - x, z - aim.z), turnRate: 0, bank: 0, pitch: 0,
+    hull: 2, pulse: null, pulseDelay: 7, passes: 0, hitFlash: 0, notice: '', noticeTime: 0
+  };
+}
+
+function currentGate(flight) {
+  return flight.course ? flight.course.gates[flight.gateIndex] : flight.boatGates[0] ?? flight.checkpoint;
+}
+
+function arcPoint(p, t) {
+  const side = (t - .5) * 90 * p.sign;
+  const forward = 26 + 8 * Math.sin(pi * t);
+  return {x: p.origin.x + forward * p.s + side * p.c,
+    z: p.origin.z - forward * p.c + side * p.s,
+    y: p.origin.y + 7 * Math.sin(t * pi) - 6};
+}
+
+function updatePulse(f, dt) {
+  if (!f.started) return;
+  f.hitFlash = Math.max(0, f.hitFlash - dt);
+  f.noticeTime = Math.max(0, f.noticeTime - dt);
+  if (!f.pulse) {
+    if (!f.hazards || f.course) return;
+    f.pulseDelay -= dt;
+    if (f.pulseDelay > 0) return;
+    f.pulse = {origin: {x:f.x, y:f.y, z:f.z}, s:Math.sin(f.heading), c:Math.cos(f.heading),
+      sign: ++f.passes % 2 ? 1 : -1, age: 0, duration: 4.2};
+    f.notice = 'След на горизонте'; f.noticeTime = 2.8;
+  }
+  const p = f.pulse;
+  p.age += dt;
+  Object.assign(p, arcPoint(p, Math.min(1, p.age / p.duration)));
+  if (Math.hypot(f.x - p.x, f.y - p.y, f.z - p.z) < 3.5) {
+    f.hull--; f.hitFlash = .45; f.notice = 'Попадание в корпус'; f.noticeTime = 2;
+    f.pulse = null;
+    if (!f.hull) return 'Аппарат потерян.';
+  } else if (p.age >= p.duration) f.pulse = null;
+  if (!f.pulse) f.pulseDelay = 10 - Math.min(4, f.hazards);
+}
+
+function crossedTrainingGate(f, gate, previous) {
+  const start = f.course.gates[f.gateIndex - 1] ?? f.course.start;
+  const len = distance(gate, start);
+  const dx = (gate.x - start.x) / len, dz = (gate.z - start.z) / len;
+  const along = p => (p.x - gate.x) * dx + (p.z - gate.z) * dz;
+  const a = along(previous), b = along(f);
+  if (a === b || a * b > 0) return false;
+  const t = a / (a - b);
+  const lateral = -(mix(previous.x, f.x, t) - gate.x) * dz + (mix(previous.z, f.z, t) - gate.z) * dx;
+  if (f.isBoat) return Math.abs(lateral) <= gateRadius * .7 - 1;
+  const vertical = mix(previous.y, f.y, t) - gate.y;
+  return (lateral / gateRadius) ** 2 + (vertical / gateTolerance) ** 2 <= 1;
+}
+
+function stepFlight(flight, map, gate, input, dt) {
+  const {profile, isBoat} = flight;
+  const previous = {x: flight.x, y: flight.y, z: flight.z};
+  const easing = 1 - Math.exp(-profile.response * dt);
+  flight.turnRate = mix(flight.turnRate, input.turn * (isBoat ? 1.55 : 1.9), easing);
+  flight.heading += flight.turnRate * dt;
+  flight.bank = mix(flight.bank, flight.turnRate * (isBoat ? .035 : .17), easing);
+  flight.power = clamp(flight.power + input.powerStep * dt * .55, 0, 1);
+  if (!flight.started && flight.power < .12) return;
+  const floor = flightHeightAt(map, flight.x, flight.z);
+  if (!flight.started) flight.launchY = floor + 12;
+  flight.started = true;
+  flight.lookPitch = mix(flight.lookPitch, input.look * (isBoat ? .34 : .68), easing);
+  const speed = profile.speed * flight.power;
+  if (!isBoat) {
+    const launching = flight.launchY !== null;
+    const climb = launching ? Math.max(2, speed * .65) : speed * Math.sin(flight.lookPitch);
+    flight.vy = mix(flight.vy, climb, easing);
+    flight.y = Math.min(flightCeiling, flight.y + flight.vy * dt);
+    if (launching && flight.y >= flight.launchY) flight.launchY = null;
+  }
+  flight.vx = mix(flight.vx, Math.sin(flight.heading) * speed, easing);
+  flight.vz = mix(flight.vz, -Math.cos(flight.heading) * speed, easing);
+  flight.pitch = mix(flight.pitch, flight.lookPitch, easing);
+  flight.x += flight.vx * dt;
+  flight.z += flight.vz * dt;
+  flight.fuel = Math.max(0, flight.fuel - dt * (1 + .24 * flight.power + .12 * Math.abs(input.look)));
+  if (Math.max(Math.abs(flight.x), Math.abs(flight.z)) > extent) return 'Аппарат вышел за границу карты.';
+  const surface = map.ground(flight.x, flight.z);
+  if (isBoat ? surface >= 0 : flight.y <= Math.max(0, surface) + 1.8) {
+    return isBoat ? 'БЭК сел на мель.' : 'Столкновение с поверхностью.';
+  }
+  if (!flight.fuel) return 'Заряд закончился.';
+  const arrived = flight.course ? crossedTrainingGate(flight, gate, previous)
+    : distance(flight, gate) <= (isBoat ? 5 : 9) && Math.abs(flight.y - gate.y) <= gateTolerance;
+  if (arrived && flight.boatGates.length) {flight.boatGates.shift();return 'nextBuoy';}
+  if (arrived) return 'arrived';
+  if (touchesSolid(map.scenery, flight) || (!flight.course &&
+      (touchesSolid(map.fixedSolids, flight) || touchesSolid(map.movingSolids, flight)))) return 'Столкновение с препятствием.';
+}
+
+const water = rgb(0x3c9995);
+const sand = rgb(0xd7ca91);
+const grass = rgb(0x9cab69);
+const meadow = rgb(0x808f55);
+const pine = [0x335c46, 0x426f49, 0x567d4e, 0x738d56, 0x4c7650].map(rgb);
+const roof = [0xae674a, 0xcb8257, 0x576c60, 0xe0b08a, 0x776d60].map(rgb);
+const wall = [0xe5d4a8, 0xe7bb98, 0xc9cab1, 0xd9ae89].map(rgb);
+const road = rgb(0x666a55);
+const bridgeConcrete = rgb(0xe3d2a1);
+const bridgeSteel = rgb(0xe7a164);
+const darkSteel = rgb(0x465550);
+const treeTrunk = rgb(0x634c39);
+
+function addSolid(index, x, y, z, width, height, depth, angle) {
+  if (!index || height <= .28) return;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const halfX = width / 2 + .22, halfZ = depth / 2 + .22;
+  const dx = Math.abs(cos) * halfX + Math.abs(sin) * halfZ;
+  const dz = Math.abs(sin) * halfX + Math.abs(cos) * halfZ;
+  const box = {x, z, bottom: y - .22, top: y + height + .22, halfX, halfZ, cos, sin};
+  for (let i = Math.floor((x - dx) / 16); i <= Math.floor((x + dx) / 16); i++) {
+    for (let j = Math.floor((z - dz) / 16); j <= Math.floor((z + dz) / 16); j++) {
+      const key = i + ',' + j;
+      if (!index.has(key)) index.set(key, []);
+      index.get(key).push(box);
+    }
+  }
+}
+
+function touchesSolid(index, f) {
+  const cell = index?.get(Math.floor(f.x / 16) + ',' + Math.floor(f.z / 16));
+  return cell?.some(b => {
+    if (f.y < b.bottom || f.y > b.top) return false;
+    const dx = f.x - b.x, dz = f.z - b.z;
+    return Math.abs(dx * b.cos + dz * b.sin) <= b.halfX && Math.abs(dz * b.cos - dx * b.sin) <= b.halfZ;
+  });
+}
+
+function meshBuilder(solids) {
+  const vertices = [];
+  function triangle(a, b, c, color, waterFlag = 0) {
+    const normal = normalized(cross(vector(a, b), vector(a, c)));
+    for (const p of [a, b, c]) vertices.push(...p, ...normal, ...color, waterFlag);
+  }
+  function quad(a, b, c, d, color, waterFlag) {
+    triangle(a, b, c, color, waterFlag);
+    triangle(a, c, d, color, waterFlag);
+  }
+  function prism(x, y, z, width, height, depth, color, bearing = 0, topColor = color) {
+    addSolid(solids, x, y, z, width, height, depth, bearing);
+    const cos = Math.cos(bearing), sin = Math.sin(bearing);
+    const corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([dx, dz]) => [
+      x + dx * width / 2 * cos - dz * depth / 2 * sin, y,
+      z + dx * width / 2 * sin + dz * depth / 2 * cos
+    ]);
+    const top = corners.map(([px, py, pz]) => [px, py + height, pz]);
+    quad(...top, topColor);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      quad(corners[i], corners[j], top[j], top[i], color);
+    }
+  }
+  function cylinder(x, y, z, radius, topRadius, height, color, topColor = color) {
+    const width = Math.max(radius, topRadius) * 1.65;
+    addSolid(solids, x, y, z, width, height, width, 0);
+    const rim = Array.from({length: 12}, (_, i) => polar(1, i * 2 * pi / 12));
+    const ring = (r, h) => rim.map(p => [x + p.x * r, y + h, z + p.z * r]);
+    const bottom = ring(radius, 0), top = ring(topRadius, height);
+    for (let i = 0; i < rim.length; i++) {
+      const next = (i + 1) % rim.length;
+      quad(bottom[next], bottom[i], top[i], top[next], color);
+      triangle([x, y + height, z], top[next], top[i], topColor);
+    }
+  }
+  function crown(x, y, z, width, height, color) {
+    for (const [u,v] of smokeCorners) vertices.push(x, y + height / 2, z, u, v, height / 2, ...color, 3);
+  }
+  function ribbon(a, b, width, color) {
+    const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
+    if (length < .001) return;
+    const x = -dz * width / (2 * length), z = dx * width / (2 * length);
+    quad([a[0] - x, a[1], a[2] - z], [a[0] + x, a[1], a[2] + z],
+      [b[0] + x, b[1], b[2] + z], [b[0] - x, b[1], b[2] - z], color);
+  }
+
+  function beam(a, b, width, depth, color) {
+    const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
+    const x = length ? -dz * depth / (2 * length) : 0;
+    const z = length ? dx * depth / (2 * length) : depth / 2;
+    const edge = (p, side, upper) => [p[0] + side * x, p[1] + upper * width / 2, p[2] + side * z];
+    const corners = (upper) => [edge(a, -1, upper), edge(a, 1, upper), edge(b, 1, upper), edge(b, -1, upper)];
+    const top = corners(1), bottom = corners(-1);
+    quad(...top, color);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      quad(bottom[i], bottom[j], top[j], top[i], color);
+    }
+  }
+  return {triangle, quad, prism, cylinder, crown, ribbon, beam, finish: () => new Float32Array(vertices)};
+}
+
+function makeGeometry(map, sparse = false) {
+  map.scenery = new Map();
+  const {triangle, quad, prism, crown, ribbon, finish} = meshBuilder(map.scenery);
+  const {cities, forests, bridges, ground, phase, random} = map;
+  const spacing = sparse ? 18 : step;
+  const surface = new Float32Array((span / spacing + 1) ** 2);
+  const columns = span / spacing + 1;
+  const point = (x, z, offset = 0) => [x, ground(x, z) + offset, z];
+  const shade = (color, s) => color.map(component => component * s);
+  if (!sparse) quad([-extent, 0, -extent], [-extent, 0, extent], [extent, 0, extent], [extent, 0, -extent], water, 1);
+  for (let iz = 0; iz < columns; iz++) {
+    for (let ix = 0; ix < columns; ix++) {
+      surface[iz * columns + ix] = ground(ix * spacing - extent, iz * spacing - extent);
+    }
+  }
+  for (let iz = 0; iz < columns - 1; iz++) {
+    for (let ix = 0; ix < columns - 1; ix++) {
+      const x = ix * spacing - extent, z = iz * spacing - extent;
+      const i = iz * columns + ix;
+      const a = [x, surface[i], z], b = [x, surface[i + columns], z + spacing];
+      const c = [x + spacing, surface[i + columns + 1], z + spacing], d = [x + spacing, surface[i + 1], z];
+      if (sparse && Math.min(a[1], b[1], c[1], d[1]) <= 0) {
+        quad([x, 0, z], [x, 0, z + spacing], [x + spacing, 0, z + spacing], [x + spacing, 0, z], water, 1);
+      }
+      const h = (a[1] + b[1] + c[1] + d[1]) * .25;
+      if (Math.max(a[1], b[1], c[1], d[1]) <= 0) continue;
+      const meadowMix = .5 + .25 * Math.sin(x * .071 + phase) + .25 * Math.cos(z * .092);
+      const color = shade(sand.map((v, k) => mix(v, mix(grass[k], meadow[k], meadowMix),
+        clamp(h / 5, 0, 1))), 1);
+      quad(a, b, c, d, color, -1);
+    }
+  }
+
+  const edgeColor = rgb(0x4a5946);
+  for (let i = -extent; i < extent; i += spacing) {
+    const edges = [[[-extent, i], [-extent, i + spacing]], [[extent, i + spacing], [extent, i]],
+      [[i, -extent], [i + spacing, -extent]], [[i + spacing, extent], [i, extent]]];
+    for (const [[ax, az], [bx, bz]] of edges) {
+      quad([ax, -5, az], [bx, -5, bz], point(bx, bz), point(ax, az), edgeColor);
+    }
+  }
+
+  const roads = [];
+  function route(start, finish, width) {
+    const routePoints = [start];
+    function detour(a, b, depth) {
+      const length = distance(a, b), dx = (b.x - a.x) / length, dz = (b.z - a.z) / length;
+      const valid = (x, z) => ground(x, z) > 1.05;
+      const samples = Math.max(1, Math.ceil(length / 1.5));
+      for (let i = 1; i < samples; i++) {
+        const x = mix(a.x, b.x, i / samples), z = mix(a.z, b.z, i / samples);
+        if (valid(x, z)) continue;
+        if (depth >= 4) return false;
+        const saved = routePoints.length;
+        for (const offset of [12, -12, 21, -21, 31, -31]) {
+          const p = {x: x - dz * offset, z: z + dx * offset};
+          if (valid(p.x, p.z) && detour(a, p, depth + 1) && detour(p, b, depth + 1)) return true;
+          routePoints.length = saved;
+        }
+        return false;
+      }
+      routePoints.push(b);
+      return true;
+    }
+    if (!detour(start, finish, 0)) return;
+    for (let j = 1; j < routePoints.length; j++) {
+      const a = routePoints[j - 1], b = routePoints[j];
+      const samples = Math.max(1, Math.ceil(distance(a, b) / 1.8));
+      let last = point(a.x, a.z, .25);
+      for (let i = 1; i <= samples; i++) {
+        const p = {x: mix(a.x, b.x, i / samples), z: mix(a.z, b.z, i / samples)};
+        const next = point(p.x, p.z, .25);
+        ribbon(last, next, width, road);
+        roads.push(p);
+        last = next;
+      }
+    }
+  }
+
+  const arterial = Array.from({length: 96}, (_, index) => {
+    const bearing = index / 96 * 2 * pi;
+    return polar(135 * mapScale, bearing);
+  });
+  const nearestTo = (list, point) => list.reduce((best, item) => distance(item, point) < distance(best, point) ? item : best);
+  for (let i = 0; i < arterial.length; i++) route(arterial[i], arterial[(i + 1) % arterial.length], 1.6);
+  for (const city of cities.slice(3)) route(city, nearestTo(arterial, city), 1.9);
+  const refineryGate = sitePoint(map.refinery, 0, refineryLayout.halfZ - 2);
+  route(refineryGate, nearestTo(arterial, refineryGate), 2.6);
+  route(cities[0], cities[1], 1.9);
+  route(cities[0], cities[2], 1.9);
+  route(cities[1], cities[2], 1.9);
+  for (const {a, b, bearing, deck} of bridges) {
+    route(nearestTo(cities.slice(0, 3), a), a, 2.1);
+    route(nearestTo(arterial, b), b, 2.1);
+    for (const [endpoint, direction] of [[a, -1], [b, 1]]) {
+      const approach = {x: endpoint.x + direction * Math.cos(bearing) * 3, z: endpoint.z + direction * Math.sin(bearing) * 3};
+      ribbon([endpoint.x, deck + .025, endpoint.z], point(approach.x, approach.z, .28), 4.6, road);
+    }
+  }
+
+  for (const city of cities) {
+    const blocks = city.large ? 3 : 2;
+    for (let street = -blocks; street <= blocks; street++) {
+      const delta = street * 4.45;
+      if (street % 2 !== 0) continue;
+      const length = blocks * 4.45 + 2;
+      route({x: city.x - length, z: city.z + delta}, {x: city.x + length, z: city.z + delta}, 1);
+      route({x: city.x + delta, z: city.z - length}, {x: city.x + delta, z: city.z + length}, 1);
+    }
+    for (let row = -blocks; row <= blocks; row++) {
+      for (let col = -blocks; col <= blocks; col++) {
+        if (random() < .16) continue;
+        const x = city.x + col * 4.45 + 1.73, z = city.z + row * 4.45 + 1.72;
+        if (ground(x, z) < 1.5 || roads.some(p => isNear(p, x, z, 1.4))) continue;
+        const width = 1.8 + random() * 1.65, depth = 1.8 + random() * 1.55;
+        const height = 1.25 + random() * (city.large && Math.abs(col) + Math.abs(row) < 4 ? 8 : 3);
+        const y = ground(x, z) - .42;
+        const facade = wall[Math.floor(random() * wall.length)];
+        const covering = roof[Math.floor(random() * roof.length)];
+        prism(x, y, z, width, height, depth, facade, 0, covering);
+        if (height < 4) {
+          const ridge = height * .24 + .35;
+          const left = [x - width / 2, y + height, z], right = [x + width / 2, y + height, z];
+          left[1] += ridge;
+          right[1] += ridge;
+          const frontLeft = [left[0], y + height, z + depth / 2], frontRight = [right[0], y + height, z + depth / 2];
+          const backLeft = [left[0], y + height, z - depth / 2], backRight = [right[0], y + height, z - depth / 2];
+          quad(frontLeft, frontRight, right, left, covering);
+          quad(left, right, backRight, backLeft, covering);
+          triangle(backLeft, left, frontLeft, facade);
+          triangle(frontRight, right, backRight, facade);
+        }
+      }
+    }
+  }
+
+  for (const forest of forests) {
+    for (let i = 0; i < (sparse ? 28 : 420); i++) {
+      const angle = random() * 2 * pi, r = Math.sqrt(random()) * forest.radius;
+      const x = forest.x + Math.cos(angle) * r, z = forest.z + Math.sin(angle) * r;
+      if (Math.max(Math.abs(x), Math.abs(z)) > extent - 2) continue;
+      const y = ground(x, z);
+      if (y < 1.8 || map.occupied(x, z, 1.5) || cities.some(p => isNear(p, x, z, p.radius + 1))
+        || roads.some(p => isNear(p, x, z, 1.6))) continue;
+      const h = 2.3 + random() * 3.9, width = h * (.24 + .16 * random());
+      const color = pine[Math.floor(random() * pine.length)];
+      addSolid(map.scenery, x, y, z, .45, h * .75, .45, angle);
+      if (!sparse) crown(x, y, z, width, h * 1.7, color);
+      else {
+        const top = y + h;
+        for (let j=0; j<8; j++) {
+          const a=j*pi/4, b=a+pi/4, mid=y+h*.61;
+          const edge = t => [x+Math.cos(t)*width,mid,z+Math.sin(t)*width];
+          triangle(edge(a),[x,top,z],edge(b),color);
+          triangle(edge(b),[x,y+h*.18,z],edge(a),color);
+        }
+      }
+    }
+  }
+  return finish();
+}
+
+const siteBase = rgb(0x727866);
+const sitePale = rgb(0xb7c5b2);
+const siteAccent = rgb(0xce8754);
+const siteDark = rgb(0x4d5751);
+const white = rgb(0xe8e3cd);
+
+function bridgeProfile(bridge) {
+  const waterWidth = bridge.outer - bridge.inner;
+  return {
+    archHalf: waterWidth * .39,
+    archHeight: clamp(waterWidth * .34, 5, 23),
+    gap: Math.min(5.5, waterWidth * .25)
+  };
+}
+
+function drawBridge(mesh, bridge, ground) {
+  const {prism, beam, ribbon} = mesh;
+  const {a, b, center, bearing, deck, arch, defense, maxDefense} = bridge;
+  const {archHalf, archHeight, gap} = bridgeProfile(bridge);
+  const half = distance(a, b) / 2;
+  const at = (along, y, across = 0) => [
+    center.x + along * Math.cos(bearing) - across * Math.sin(bearing), y,
+    center.z + along * Math.sin(bearing) + across * Math.cos(bearing)
+  ];
+  const deckWidth = arch ? 6.9 : 5.8;
+  const spans = defense ? [[-half, half]] : [[-half, -gap], [gap, half]];
+  for (const [from, to] of spans) {
+    const [x, , z] = at((from + to) / 2, deck);
+    prism(x, deck - .8, z, to - from, .8, deckWidth, bridgeConcrete, bearing, road);
+    for (const side of [-1, 1]) {
+      const shift = side * (deckWidth / 2 - .2);
+      const [x, , z] = at((from + to) / 2, deck, shift);
+      prism(x, deck, z, to - from, .57, .28, bridgeConcrete, bearing);
+    }
+    for (let along = from + 3; along < to - 2.5; along += 5) {
+      ribbon(at(along, deck + .03), at(along + 2.3, deck + .03), .2, white);
+    }
+  }
+  for (let along = -half + 4; along < half - 2; along += 7.5) {
+    if (Math.abs(along) < (arch ? archHalf + 1.2 : gap + 1.2)) continue;
+    const [x, , z] = at(along, deck);
+    prism(x, -.3, z, 1.9, deck - .3, deckWidth * .73, bridgeConcrete, bearing);
+  }
+  for (const end of [-1, 1]) {
+    const ringCount = arch ? 2 : 1;
+    for (let i = 0; i < ringCount; i++) {
+      const along = end * (half - 2.3 - i * 3.3);
+      for (const side of [-1, 1]) {
+        const [x, , z] = at(along, deck, side * (deckWidth / 2 + .9));
+        const floor = Math.max(-.3, ground(x, z) - .35);
+        const height = deck - floor + (i === 0 ? 2.3 : 1.35);
+        prism(x, floor, z, 1.9, height, 1.65, siteDark, bearing, sitePale);
+        prism(x, floor + height - .3, z, 2.1, .55, 1.85,
+          defense > i + (maxDefense - ringCount - 1) ? siteAccent : siteDark, bearing);
+      }
+    }
+  }
+  if (defense < maxDefense) {
+    const lost = maxDefense - defense;
+    const [x, , z] = at(defense ? 0 : gap + 1.4, deck);
+    prism(x, deck + .04, z, defense ? 2 + lost * 1.4 : 3, .12, deckWidth * .78, ash, bearing);
+    for (const side of [-1, 1]) {
+      const along = defense ? -1.6 : side * gap;
+      beam(at(along, deck + .8, side * 2), at(along + 3, defense ? deck + 1.5 : .3, side * 1.4), .6, .6, darkSteel);
+    }
+  }
+  if (!arch) return;
+
+  // The span above the middle of the channel has no piers.
+  if (defense) {
+    const ribs = [-deckWidth / 2 + .36, deckWidth / 2 - .36];
+    const curve = t => deck + .9 + archHeight * (1 - t * t);
+    for (const side of ribs) {
+      for (let i = 0; i < 16; i++) {
+        const t = -1 + i / 8, next = t + 1 / 8;
+        beam(at(t * archHalf, curve(t), side), at(next * archHalf, curve(next), side), .92, .86, bridgeSteel);
+        if (i % 2 || i === 0) continue;
+        const [x, , z] = at(t * archHalf, deck, side);
+        prism(x, deck + .34, z, .32, curve(t) - deck - .34, .38, darkSteel, bearing);
+      }
+    }
+    for (const t of [-.625, 0, .625]) {
+      beam(at(t * archHalf, curve(t), ribs[0]), at(t * archHalf, curve(t), ribs[1]), .45, .55, bridgeSteel);
+    }
+  }
+  for (const end of [-1, 1]) {
+    for (const side of [-1, 1]) {
+      const along = end * archHalf;
+      const shoreward = along + end * 1.5;
+      const across = side * (deckWidth / 2 + .15);
+      const [x, , z] = at(shoreward, 0, across);
+      prism(x, -.3, z, 2.3, deck + 1.6, 1.75, bridgeConcrete, bearing, bridgeSteel);
+    }
+  }
+  // Water marks make the navigable opening visible from the deck and from above.
+  for (const across of [-18, -13, -8, 8, 13, 18]) {
+    const [x, , z] = at(0, 0, across);
+    if (ground(x, z) > -.65) continue;
+    ribbon(at(0, .035, across - .7), at(0, .035, across + .7), .4, rgb(0x81c9c3));
+  }
+}
+
+function drawRefinery(mesh, site, y) {
+  const {prism, cylinder, ribbon, beam} = mesh;
+  const {halfX, halfZ, stacks} = refineryLayout;
+  const steel = rgb(0x889c98), tankRoof = rgb(0xd1dace);
+  const concrete = rgb(0x858985), asphalt = rgb(0x555e57), brick = rgb(0xb1664c);
+  const at = (x, z, height) => {
+    const point = sitePoint(site, x, z);
+    return [point.x, y + height, point.z];
+  };
+  const box = (x, z, height, width, tall, depth, color, top = color) => {
+    prism(...at(x, z, height), width, tall, depth, color, site.bearing, top);
+  };
+  const round = (x, z, height, radius, capRadius, tall, color, cap = color) => {
+    cylinder(...at(x, z, height), radius, capRadius, tall, color, cap);
+  };
+
+  box(0, 0, .05, halfX * 2, .42, halfZ * 2, siteDark, concrete);
+  box(0, 0, .46, 4.4, .07, halfZ * 2, asphalt);
+  box(0, 3, .46, halfX * 2 - 2, .08, 3.8, asphalt);
+  for (let across = -20; across < 21; across += 5) {
+    ribbon(at(0, across, .54), at(0, across + 2, .54), .17, white);
+  }
+  box(-18, 12, .46, 20, 4.8, 8, siteBase, steel);
+  box(-18, 12, 5.26, 14, .6, 5, siteDark);
+  box(-21, -6, .46, 14, 6, 6, siteBase, siteDark);
+  box(-7, -6, .46, 10, 4.2, 6, steel, siteDark);
+  box(8, 15, .46, 8, 3.1, 6, sitePale, siteDark);
+
+  for (const [x, z, radius] of [[14, -9, 4.6], [25, -9, 4.6], [14, -19, 3.7], [25, -19, 3.7],
+    [18, 13, 3.8], [27, 13, 3.8]]) {
+    const height = radius > 4 ? 4.8 : 3.8;
+    round(x, z, .46, radius + .45, radius + .45, .32, siteDark);
+    round(x, z, .78, radius, radius, height, steel);
+    round(x, z, height + .78, radius, radius * .77, .66, tankRoof);
+    round(x, z, height + 1.44, .8, .72, .43, siteDark);
+  }
+
+  for (const [x, z, height] of [[-25, -18, 11], [-19, -19, 14], [-5, -17, 12], [5, -17, 10]]) {
+    round(x, z, .46, 1.7, 1.4, height, steel, tankRoof);
+    for (const level of [3, 7, height - .3]) round(x, z, level, 1.92, 1.92, .34, siteDark);
+  }
+  for (const {x, z, height} of stacks) {
+    round(x, z, .46, 2.35, 1.73, 2.35, siteDark);
+    if (site.state === 'offline' && x === stacks[1].x) {
+      round(x, z, 2.81, 1.73, 1.6, 2.2, siteDark);
+      beam(at(x, z, 4), at(x + 10, z + 5, 1.4), 2.3, 2.6, siteDark);
+      continue;
+    }
+    round(x, z, 2.81, 1.73, 1.22, height - 2.81, brick);
+    for (const level of [height - 7, height - 3.6]) {
+      const radius = mix(1.73, 1.22, (level - 2.81) / (height - 2.81)) + .04;
+      round(x, z, level, radius, radius - .04, 1.25, sitePale);
+    }
+    round(x, z, height - .44, 1.31, 1.31, .44, siteDark, rgb(0x2b3330));
+  }
+  for (const z of [-1.6, -.45]) {
+    beam(at(-26, z, 3.6), at(28, z, 3.6), .35, .43, siteAccent);
+    for (const x of [-25, -14, -5, 5, 15, 26]) box(x, z, .46, .45, 3.1, .45, siteDark);
+    for (const x of [-23, -11, 14, 25]) beam(at(x, z, 3.6), at(x, -5, 3.6), .31, .38, steel);
+  }
+}
+
+function drawMissionObject(mesh, map, object, time) {
+  if (object.bridge) {
+    drawBridge(mesh, object.bridge, map.ground);
+    return;
+  }
+  const {prism, ribbon, beam} = mesh;
+  const {x, z, bearing} = objectPosition(object, time);
+  const y = map.ground(x, z) - .18;
+  const at = (along, height, across = 0) => [
+    x + along * Math.cos(bearing) - across * Math.sin(bearing), height,
+    z + along * Math.sin(bearing) + across * Math.cos(bearing)
+  ];
+  const box = (along, across, height, width, tall, depth, color, top = color) => {
+    const [px, py, pz] = at(along, y + height, across);
+    const crushed = object.health > 0 && object.health < targetRules[object.kind].health && along >= 0 && tall > 1;
+    prism(px, py, pz, width, crushed ? tall * .38 : tall, depth, crushed ? ash : color, bearing, crushed ? ash : top);
+  };
+  const damaged = object.health < targetRules[object.kind].health;
+  if (damaged && object.kind !== 'energy') {
+    const wreck = object.health === 0;
+    const size = object.motion || object.kind === 'reserve' ? 3.4 : 8;
+    const base = object.kind === 'ship' ? .1 : y + .16;
+    for (let i = 0; i < (wreck ? 12 : 6); i++) {
+      const a = i * 2.4 + object.id;
+      const r = size * (.16 + .10 * (i % 5));
+      const h = .38 + size * .09 * (i % 3);
+      prism(x + Math.sin(a) * r, base, z + Math.cos(a) * r, size * .33, h, size * .21,
+        i % 3 ? ash : siteBase, a);
+    }
+    if (wreck) {
+      prism(x, base, z, size * 1.3, .24, size * .85, ash, bearing);
+      if (object.kind === 'ship') beam(at(-2, .35), at(.6, 1.5, .4), .55, .5, siteDark);
+      else beam(at(-size * .42, base + 2), at(size * .38, base + .25, .6), .75, .8, siteDark);
+      return;
+    }
+  }
+  switch (object.kind) {
+    case 'energy': {
+      const from = distance(object.a, object);
+      const to = distance(object, object.b);
+      for (const along of [-from, -from / 3, to / 3, to]) {
+        const [px, , pz] = at(along, y);
+        const base = Math.max(-.2, map.ground(px, pz) - .2);
+        prism(px, base, pz, .7, 8 - base, .7, siteDark, bearing);
+        prism(px, 7.1, pz, .85, .45, 5.3, siteAccent, bearing);
+      }
+      const poles = [-from, -from / 3, to / 3, to];
+      for (const side of [-1.8, 1.8]) {
+        for (let i = 1; i < poles.length; i++) {
+          const start = poles[i - 1], end = poles[i];
+          const mid = at((start + end) / 2, 5.7, side);
+          if (object.health === 0 && i === 2) continue;
+          beam(at(start, 7.6, side), mid, .2, .22, siteAccent);
+          beam(mid, at(end, 7.6, side), .2, .22, siteAccent);
+        }
+      }
+      break;
+    }
+    case 'station':
+      box(0, 0, 0, 10, .35, 8, siteBase);
+      box(-1, 0, .35, 5.5, 3.3, 5, sitePale, siteDark);
+      for (const shift of [-2, 2]) {
+        box(3, shift, .3, 1.35, 7.1, 1.35, sitePale);
+        box(3, shift, 6.5, 1.42, .8, 1.42, siteAccent);
+      }
+      break;
+    case 'refinery':
+      drawRefinery(mesh, object, y);
+      break;
+    case 'airfield': {
+      const half = object.zone === 'island' ? 15 : 18;
+      box(0, 0, .15, half * 2, .24, 4.2, siteDark);
+      for (let i = -half + 2; i <= half - 2; i += 4) {
+        ribbon(at(i, y + .42), at(i + 1.9, y + .42), .24, white);
+      }
+      for (const shift of [-5, 3]) box(shift, 4, 0, 4.5, 2.5, 3.3, sitePale, siteAccent);
+      box(half - 3, 4, 0, 1.8, 4.4, 1.8, siteDark, sitePale);
+      break;
+    }
+    case 'harbor': {
+      box(0, 0, 0, 10, .4, 9, siteBase);
+      box(-1.7, -2.6, .35, 5.5, 3.8, 3.2, sitePale, siteDark);
+      box(-1.7, 2.6, .35, 5.5, 3.8, 3.2, sitePale, siteAccent);
+      const length = distance(object, object.dock);
+      box(length / 2 + 2, 0, .05 - y, length - 4, 1.1, 3.2, siteDark, sitePale);
+      box(length - 1, 0, .05 - y, 2.5, 1.1, 9.8, siteDark, sitePale);
+      break;
+    }
+    case 'camp':
+      box(0, 0, 0, 10, .35, 8, siteBase);
+      for (const shift of [-2.2, 2.2]) box(-.8, shift, .32, 6.4, 2.35, 2.5, sitePale, siteDark);
+      box(3.5, 0, .32, 1.9, 3.1, 2, siteAccent, siteDark);
+      break;
+    case 'command': {
+      const destroyed = object.state === 'destroyed';
+      box(0, 0, 0, 12, .45, 12, siteDark);
+      box(0, 0, .44, 10.5, destroyed ? 1.15 : 3.8, 8, siteBase);
+      if (destroyed) {
+        box(-2.5, 1.8, .44, 2.8, 2.6, 3, siteDark);
+        box(2.7, -1.6, .44, 2.4, 1.7, 2.3, siteBase);
+      } else {
+        box(0, 0, 4.18, 7.4, 4, 5.5, sitePale, siteDark);
+        box(1.8, 0, 8.1, .55, 4.5, .55, siteDark);
+        box(1.8, 0, 12.3, 1.6, .65, 1.6, object.state === 'peace' ? rgb(0x9ad688) : siteAccent);
+      }
+      break;
+    }
+    case 'defense':
+    case 'jammer': {
+      const signal = object.kind === 'jammer' ? rgb(0xb78fd7) : siteAccent;
+      box(0, 0, 0, 2.8, .85, 1.7, siteDark);
+      box(.78, 0, .7, 1.1, .8, 1.5, sitePale);
+      box(-.65, 0, .75, 1.25, .65 + object.variant * .24, 1.32, signal);
+      box(-.65, 0, 1.32 + object.variant * .24, .25, .8, .25, siteDark);
+      if (object.kind === 'jammer') box(-.65, 0, 2 + object.variant * .24, .35, .35, 1.38, signal);
+      break;
+    }
+    case 'gun':
+    case 'reserve':
+      box(0, 0, 0, 3.3, .82, 1.8, siteDark);
+      box(.55, 0, .78, 1.8, .86, 1.5, siteBase, sitePale);
+      box(-.45, 0, 1.57, .8, .28, .78, siteAccent);
+      box(-1.15, 0, 1.73, 1.45, .12, .14, siteDark);
+      break;
+    case 'ship': {
+      const length = 4.4 + object.variant;
+      const hull = damaged ? ash : rgb(0x688b89);
+      prism(x, -.16, z, length, .76, 1.65, hull, bearing, sitePale);
+      mesh.triangle(at(length / 2, .6, .82), at(length / 2 + .95, .6), at(length / 2, .6, -.82), sitePale);
+      mesh.quad(at(length / 2, -.16, .82), at(length / 2 + .95, -.16), at(length / 2 + .95, .6), at(length / 2, .6, .82), hull);
+      mesh.quad(at(length / 2 + .95, -.16), at(length / 2, -.16, -.82), at(length / 2, .6, -.82), at(length / 2 + .95, .6), hull);
+      const [px, , pz] = at(-.34, 0);
+      prism(px, .59, pz, 2, damaged ? .31 : .84, 1.13, damaged ? ash : sitePale, bearing, siteDark);
+      if (!damaged) prism(px, 1.43, pz, .16, 1.05, .16, siteDark, bearing);
+      break;
+    }
+  }
+}
+
+function makeMissionGeometry(map, objects, time, solids) {
+  solids?.clear();
+  const mesh = meshBuilder(solids);
+  if (solids === map.fixedSolids) for (const light of map.lights) {
+    const y=map.ground(light.x,light.z), lit=!isInactive(light.supply);
+    const ring=(level,base,top,height,color)=>mesh.cylinder(light.x,y+level,light.z,base,top,height,color);
+    ring(0,2.8,2.2,1.1,siteDark);ring(1.1,2.1,1.45,7.6,white);
+    ring(8.7,1.45,1.25,3.6,siteAccent);ring(12.3,1.8,1.8,.4,siteDark);
+    ring(12.7,1.1,1.1,1.6,lit?rgb(0xffe39d):siteDark);ring(14.3,1.5,.75,.7,siteDark);
+  }
+  for (const object of objects) drawMissionObject(mesh, map, object, time);
+  return mesh.finish();
+}
+
+function refineryExhaust(map) {
+  const {refinery} = map;
+  const base = map.ground(refinery.x, refinery.z) - .18;
+  return refineryLayout.stacks.map(stack => ({...sitePoint(refinery, stack.x, stack.z), y: base + stack.height}));
+}
+
+const smokeCorners = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+const puffsPerStack = 9;
+
+function fillSmoke(buffer, exhaust, time, toward) {
+  const puffs = [];
+  for (const [stack, source] of exhaust.entries()) {
+    for (let i = 0; i < puffsPerStack; i++) {
+      const age = (i / puffsPerStack + time / 6 + stack * .23) % 1;
+      const offset = Math.pow(age, 1.4);
+      const seed = (i + stack * puffsPerStack) * 1.73;
+      const x = source.x + 25 * offset, y = source.y + 13 * age, z = source.z - 8 * offset + Math.sin(seed) * age * 2;
+      const radius = 1.1 + 5.5 * age;
+      const opacity = clamp(age * 28, 0, 1) * (1 - age) ** 1.3 * (source.soot ? .82 : .57);
+      const depth = x * toward[0] + y * toward[1] + z * toward[2];
+      puffs.push({x, y, z, radius, opacity, depth, seed, soot: source.soot ?? 0});
+    }
+  }
+  puffs.sort((a, b) => a.depth - b.depth);
+  let offset = 0;
+  for (const {x, y, z, radius, opacity, seed, soot} of puffs) {
+    for (const [u, v] of smokeCorners) {
+      // For smoke, the normal and color attributes carry billboard size and opacity.
+      buffer.set([x, y, z, u, v, radius, opacity, seed, soot, 2], offset);
+      offset += 10;
+    }
+  }
+}
+
+const planBackgrounds = new WeakMap();
+
+function drawPlanBackground(canvas, map, xScreen, yScreen, scale) {
+  const ctx = canvas.getContext('2d');
+  const {width, height} = canvas;
+  ctx.fillStyle = '#173534';
+  ctx.fillRect(0, 0, width, height);
+  const grid = step;
+  for (let z = -extent; z < extent; z += grid) {
+    for (let x = -extent; x < extent; x += grid) {
+      const h = map.ground(x + grid / 2, z + grid / 2);
+      ctx.fillStyle = h <= 0 ? '#306f6e' : h < 2.4 ? '#a79d6e' : '#748858';
+      ctx.fillRect(xScreen(x), yScreen(z), Math.ceil(grid * scale), Math.ceil(grid * scale));
+    }
+  }
+  for (const forest of map.forests) {
+    ctx.fillStyle = '#455e43';
+    for (let z = forest.z - forest.radius; z < forest.z + forest.radius; z += grid) {
+      for (let x = forest.x - forest.radius; x < forest.x + forest.radius; x += grid) {
+        if (Math.hypot(x - forest.x, z - forest.z) > forest.radius || map.occupied(x, z, 0)
+          || Math.max(Math.abs(x), Math.abs(z)) >= extent || map.ground(x, z) < 2.4) continue;
+        ctx.fillRect(xScreen(x), yScreen(z), Math.ceil(grid * scale), Math.ceil(grid * scale));
+      }
+    }
+  }
+  {
+    ctx.strokeStyle = '#e5efd62a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const spacing = span / 12;
+    for (let tick = -extent + spacing; tick < extent; tick += spacing) {
+      ctx.moveTo(xScreen(tick), yScreen(-extent));
+      ctx.lineTo(xScreen(tick), yScreen(extent));
+      ctx.moveTo(xScreen(-extent), yScreen(tick));
+      ctx.lineTo(xScreen(extent), yScreen(tick));
+    }
+    ctx.stroke();
+  }
+  for (const city of map.cities) {
+    const size = (city.large ? 19 : 13) * scale;
+    ctx.fillStyle = '#243c30';
+    ctx.fillRect(xScreen(city.x) - size * .59, yScreen(city.z) - size * .59, size * 1.18, size * 1.18);
+    ctx.fillStyle = '#e1b98e';
+    ctx.fillRect(xScreen(city.x) - size / 2, yScreen(city.z) - size / 2, size, size);
+  }
+  const {x, z, bearing} = map.refinery;
+  const {halfX, halfZ} = refineryLayout;
+  ctx.save();
+  ctx.translate(xScreen(x), yScreen(z));
+  ctx.rotate(bearing);
+  ctx.fillStyle = '#515b52';
+  ctx.strokeStyle = objectKinds.refinery.color;
+  ctx.lineWidth = 1;
+  ctx.fillRect(-halfX * scale, -halfZ * scale, halfX * 2 * scale, halfZ * 2 * scale);
+  ctx.strokeRect(-halfX * scale, -halfZ * scale, halfX * 2 * scale, halfZ * 2 * scale);
+  ctx.fillStyle = objectKinds.refinery.color;
+  ctx.fillRect(-23 * scale, -16 * scale, 17 * scale, 31 * scale);
+  for (const along of [14, 25]) {
+    for (const across of [-13, 12]) {
+      ctx.beginPath();
+      ctx.arc(along * scale, across * scale, 4.5 * scale, 0, 2 * pi);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawPlan(canvas, map) {
+  const {width, height} = canvas;
+  const scale = Math.min(width, height) / span;
+  const xScreen = x => width / 2 + x * scale;
+  const yScreen = z => height / 2 + z * scale;
+  let cached = planBackgrounds.get(canvas);
+  if (cached?.map !== map) {
+    const background = document.createElement('canvas');
+    background.width = width;
+    background.height = height;
+    drawPlanBackground(background, map, xScreen, yScreen, scale);
+    cached = {map, background};
+    planBackgrounds.set(canvas, cached);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(cached.background, 0, 0);
+  const line = (a, b) => {
+    ctx.beginPath();
+    ctx.moveTo(xScreen(a.x), yScreen(a.z));
+    ctx.lineTo(xScreen(b.x), yScreen(b.z));
+    ctx.stroke();
+  };
+  const energy = map.objects.find(object => object.kind === 'energy');
+  ctx.strokeStyle = objectKinds.energy.color;
+  ctx.lineWidth = Math.max(1, scale);
+  ctx.setLineDash([3, 3]);
+  if (isInactive(energy)) {
+    const offset = polar(7, energy.bearing);
+    line(energy.a, {x: energy.x - offset.x, z: energy.z - offset.z});
+    line({x: energy.x + offset.x, z: energy.z + offset.z}, energy.b);
+  } else {
+    line(energy.a, energy.b);
+  }
+  ctx.setLineDash([]);
+  for (const bridge of map.bridges) {
+    const {a, b, center, arch, defense, bearing} = bridge;
+    ctx.strokeStyle = arch ? objectKinds.arch.color : '#eddfab';
+    ctx.lineWidth = Math.max(arch ? 3 : 2, (arch ? 5.5 : 4) * scale);
+    if (defense) {
+      line(a, b);
+    } else {
+      const offset = polar(bridgeProfile(bridge).gap, bearing);
+      line(a, {x: center.x - offset.x, z: center.z - offset.z});
+      line({x: center.x + offset.x, z: center.z + offset.z}, b);
+    }
+  }
+  if (canvas === mini) {
+    for (const object of map.objects) {
+      if (!['ship', 'gun', 'reserve'].includes(object.kind) || isInactive(object)) continue;
+      ctx.fillStyle = objectKinds[object.kind].color;
+      ctx.beginPath();
+      ctx.arc(xScreen(object.x), yScreen(object.z), object.kind === 'ship' ? 2.8 : 2.2, 0, 2 * pi);
+      ctx.fill();
+    }
+  }
+  for (const o of map.objects) {
+    if (o.bridge || !(o.health < targetRules[o.kind].health || o.state === 'offline' || o.state === 'destroyed')) continue;
+    const pos = o.wreck ?? o;
+    const px = xScreen(pos.x), py = yScreen(pos.z), r = Math.max(1.6, 2.5 * scale);
+    ctx.strokeStyle = isInactive(o) ? '#402e25' : '#c07043';
+    ctx.lineWidth = Math.max(1.4, scale);
+    ctx.beginPath();
+    ctx.moveTo(px - r, py - r); ctx.lineTo(px + r, py + r);
+    ctx.moveTo(px - r, py + r); ctx.lineTo(px + r, py - r);
+    ctx.stroke();
+  }
+}
+
+function cockpitFrame(flight, aspect) {
+  const {heading, pitch, bank} = flight;
+  const toward = [-Math.sin(heading) * Math.cos(pitch), -Math.sin(pitch), Math.cos(heading) * Math.cos(pitch)];
+  const level = [Math.cos(heading), 0, Math.sin(heading)];
+  const verticalAxis = cross(toward, level);
+  const roll = reducedMotion.matches ? 0 : bank;
+  const right = level.map((v, i) => v * Math.cos(roll) - verticalAxis[i] * Math.sin(roll));
+  const vertical = Math.max(.71, .64 / aspect);
+  return {right, toward, up: cross(toward, right), vertical, horizontal: vertical * aspect, perspective: true};
+}
+
+function cameraFrame(camera, aspect) {
+  const rotation = camera.top ? 0 : camera.azimuth;
+  const tilt = camera.top ? pi / 2 : camera.elevation;
+  const right = [Math.cos(rotation), 0, -Math.sin(rotation)];
+  const toward = [Math.sin(rotation) * Math.cos(tilt), Math.sin(tilt), Math.cos(rotation) * Math.cos(tilt)];
+  const vertical = cameraRange(aspect, camera.top) / camera.zoom;
+  return {right, toward, up: cross(toward, right), vertical, horizontal: vertical * aspect};
+}
+
+const playerColor = rgb(0xc0ef77);
+const playerTrim = rgb(0x303d36);
+const scoutWing = rgb(0xf0f0ce);
+const waterGateColor = rgb(0x83e9f1);
+
+function makeFlightGeometry(flight, gate, frame) {
+  if (frame.perspective) {
+    const mesh = meshBuilder();
+    if (gate && !flight.ending && flight.course) drawGate(mesh, flight, gate);
+
+    return mesh.finish();
+  }
+  const mesh = meshBuilder();
+  const {x, y, z, heading, gear} = flight;
+  const point = (across, up, forward) => [
+    x + across * Math.cos(heading) + forward * Math.sin(heading),
+    y + up,
+    z + across * Math.sin(heading) - forward * Math.cos(heading)
+  ];
+
+  if (flight.isBoat) {
+    const bow = point(0, 0, 9), left = point(-3, 0, -6), right = point(3, 0, -6);
+    mesh.triangle(bow, left, right, playerColor);
+    mesh.quad(bow, right, point(2.6, -1.7, -5), point(0, -1.7, 8), playerTrim);
+    mesh.quad(left, bow, point(0, -1.7, 8), point(-2.6, -1.7, -5), playerTrim);
+    mesh.prism(x, y, z, 3, 1.8, 5, playerTrim, heading, playerColor);
+    if (Math.hypot(flight.vx, flight.vz) > 2) {
+      for (const side of [-1, 1]) {
+        mesh.ribbon(point(side * 2, -1.32, -5), point(side * 5, -1.32, -18), 1.1, waterGateColor);
+      }
+    }
+  } else if (gear === 'fpv') {
+    mesh.prism(x, y - 1.3, z, 4.2, 2.6, 5.6, playerTrim, heading, playerColor);
+    for (const across of [-1, 1]) {
+      for (const forward of [-1, 1]) {
+        const rotor = point(across * 4.6, .25, forward * 4.6);
+        mesh.beam(point(0, 0, 0), rotor, .9, .7, playerColor);
+        mesh.cylinder(...rotor, 1.7, 1.7, .55, playerTrim, playerColor);
+      }
+    }
+  } else {
+    const jet = gear === 'jet';
+    const scout = gear === 'scout';
+    const wingSpan = jet ? 9 : scout ? 13 : 10;
+    const nose = point(0, 0, jet ? 10 : 8);
+    mesh.beam(point(0, 0, -7), nose, 2.6, 2, playerColor);
+    for (const side of [-1, 1]) {
+      mesh.quad(point(0, .55, jet ? 6 : 3), point(side * wingSpan, .2, jet ? -4 : 1),
+        point(side * wingSpan, .2, -5), point(0, .55, -5), scout ? scoutWing : playerColor);
+      mesh.triangle(point(0, .3, -4), point(side * 3.5, .05, -7), point(0, .3, -8), playerTrim);
+    }
+    mesh.triangle(point(0, .75, -3), point(0, 3.5, -7), point(0, .75, -8), playerTrim);
+  }
+  return mesh.finish();
+}
+
+function drawGate(mesh, flight, gate) {
+  const prev = flight.course.gates[flight.gateIndex - 1] ?? flight.course.start;
+  const len = distance(gate, prev) || 1;
+  const right = [(prev.z - gate.z) / len, 0, (gate.x - prev.x) / len];
+  if (flight.isBoat) {
+    for (const side of [-1, 1]) {
+      const dx = right[0] * gateRadius * .7 * side;
+      const dz = right[2] * gateRadius * .7 * side;
+      mesh.cylinder(gate.x + dx, .15, gate.z + dz, 1.7, .8, 5, waterGateColor);
+    }
+  } else {
+    // Uprights anchor the floating gate to the terrain and give the pilot a height reference.
+    for (const side of [-1, 1]) {
+      const x = gate.x + right[0] * (gateRadius + 1) * side;
+      const z = gate.z + right[2] * (gateRadius + 1) * side;
+      const ground = flightHeightAt(map, x, z);
+      const pole = Math.max(.5, gate.y - ground);
+      mesh.prism(x, ground, z, 2.2, .55, 2.2, playerTrim);
+      mesh.prism(x, ground + .55, z, .65, pole, .65, scoutWing);
+      mesh.prism(x, gate.y - 1, z, 1.1, 2, 1.1, playerTrim, 0, playerColor);
+    }
+    const ringPoint = (angle, radius) => {
+      const across = Math.cos(angle) * radius;
+      const up = Math.sin(angle) * radius * (gateTolerance / gateRadius);
+      return [
+        gate.x + right[0] * across,
+        gate.y + up,
+        gate.z + right[2] * across
+      ];
+    };
+    for (let i = 0; i < 32; i++) {
+      const a = i * pi / 16, b = (i + 1) * pi / 16;
+      mesh.quad(ringPoint(a, gateRadius + 1), ringPoint(b, gateRadius + 1),
+        ringPoint(b, gateRadius - 1), ringPoint(a, gateRadius - 1), i % 8 < 2 ? scoutWing : playerColor);
+    }
+  }
+}
+
+const ash = rgb(0x47443e);
+
+function treeTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d'), random = randomFor(17324);
+  function branch(x, y, a, length, depth) {
+    const tipX = x + Math.sin(a) * length, tipY = y - Math.cos(a) * length;
+    ctx.strokeStyle = depth > 2 ? '#49483a' : '#565b43';
+    ctx.lineWidth = Math.max(.8, depth * depth * .34);
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(tipX,tipY); ctx.stroke();
+    if (depth) {
+      for (const turn of [-1,0,1]) branch(tipX,tipY,a + turn * (.48 + random() * .38) + (random()-.5)*.32,
+        length * (.61 + random()*.12), depth-1);
+    } else for (let i=0;i<30;i++) {
+      const dx=(random()-.5)*15, dy=(random()-.5)*17;
+      const light=19+random()*19-dy*.48;
+      ctx.fillStyle = `hsl(${68+random()*19},${18+random()*16}%,${light}%)`;
+      ctx.beginPath();ctx.ellipse(tipX+dx,tipY+dy,2+random()*4,1.4+random()*3,random()*pi,0,2*pi);ctx.fill();
+    }
+  }
+  branch(127,251,.03,62,5);
+  return canvas;
+}
+
+const particleAtlas = new Map();
+function particleSprite(kind, variation) {
+  const key = kind + variation;
+  if (particleAtlas.has(key)) return particleAtlas.get(key);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d'), rand = randomFor(215 + variation * 217);
+  for (let i=0;i<32;i++) {
+    const a=rand()*pi*2, r=Math.sqrt(rand())*30, x=64+Math.cos(a)*r, y=64+Math.sin(a)*r;
+    const size=14+rand()*18, grad=ctx.createRadialGradient(x,y,0,x,y,size);
+    const light=Math.round(55+rand()*48-(y-64)*.65);
+    const colors = kind==='fire' ? ['rgba(255,247,181,.92)','rgba(255,137,22,.78)','rgba(201,52,8,0)']
+      : [`rgba(${light+7},${light+5},${light},.53)`,`rgba(${light},${light},${light},.39)`,`rgba(${light},${light},${light},0)`];
+    for (const [j,stop] of [0,.5,1].entries()) grad.addColorStop(stop,colors[j]);
+    ctx.fillStyle=grad;ctx.fillRect(x-size,y-size,size*2,size*2);
+  }
+  particleAtlas.set(key,cv);return cv;
+}
+
+function paintEffects(ctx, f, frame, w, h) {
+  const particles = [];
+  function add(pos,radius,kind,alpha,variant) {
+    if (alpha<=0) return;
+    const delta=[pos.x-camera.x,pos.y-camera.y,pos.z-camera.z];
+    const dot=axis=>axis.reduce((total,n,i)=>total+n*delta[i],0);
+    const depth=-dot(frame.toward);
+    if (depth<.5) return;
+    const scale=h/(2*frame.vertical*depth);
+    particles.push({x:w/2+dot(frame.right)*scale, y:h/2-dot(frame.up)*scale,
+      size:Math.min(h*3,2*radius*scale),depth,kind,alpha,variant});
+  }
+  if (f.pulse) {
+    const p=f.pulse,t=p.age/p.duration;
+    for(let i=20;i>=0;i--) {
+      const u=t-i*.009;
+      if(u>=0) add(arcPoint(p,u),.55+i*.055,i<3?'fire':'smoke',1-i/22,i%4);
+    }
+  }
+  const e=f.ending;
+  if (e?.burst) {
+    const t=e.age;
+    for(let i=0;i<46;i++) {
+      const a=i*2.39996, k=t-(i%7)*.06;
+      if(k<=0) continue;
+      const smoke=i%3!==0, spread=(1-Math.exp(-4*k))*(1+i%6);
+      const pos={x:e.x+Math.cos(a)*spread+(smoke?k*k*.65:0),
+        z:e.z+Math.sin(a)*spread,y:e.y+.4+(smoke?k*(1.1+i%5):Math.sin(a)*.7+k*2)};
+      add(pos,(smoke?1.1:1.6)+(smoke?1.25:2)*Math.min(k,2.2),smoke?'smoke':'fire',
+        smoke ? Math.min(1,k*4)*clamp((4.3-k)/2,0,1)*.83 : Math.exp(-1.65*k),i%4);
+    }
+  }
+  ctx.save();
+  for (const p of particles.sort((a,b)=>b.depth-a.depth)) {
+    ctx.globalAlpha=p.alpha; ctx.globalCompositeOperation=p.kind==='fire'?'lighter':'source-over';
+    ctx.drawImage(particleSprite(p.kind,p.variant),p.x-p.size/2,p.y-p.size/2,p.size,p.size);
+  }
+  ctx.restore();
+}
+
+function createRenderer(gl) {
+  const vertex = `
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec3 color;
+    attribute float material;
+    uniform vec3 right;
+    uniform vec3 up;
+    uniform vec3 toward;
+    uniform vec2 frame;
+    uniform vec3 center;
+    uniform float perspective;
+    varying float vDepth;
+    varying vec3 vPosition;
+    varying vec3 vNormal;
+    varying vec3 vColor;
+    varying float vMaterial;
+    void main() {
+      vec3 p = position - center;
+      vec2 projected = vec2(dot(right, p), dot(up, p));
+      if (material == 2.0) projected += normal.xy * normal.z;
+      if (material == 3.0) {
+        p.y += normal.y * normal.z;
+        vec3 side = normalize(vec3(right.x,0.0,right.z));
+        p += side * normal.x * normal.z;
+        projected = vec2(dot(right,p), dot(up,p));
+      }
+      float depth = -dot(toward, p);
+      vDepth = depth * perspective;
+      gl_Position = perspective > 0.5
+        ? vec4(projected / frame, depth * 1.0005 - 0.44011, depth)
+        : vec4(projected / frame, depth / ${extent * 4}.0, 1.0);
+      vPosition = position;
+      if (material == 4.0) {
+        gl_Position = vec4(position.xy,0.99999,1.0);
+        vPosition = right*position.x*frame.x + up*position.y*frame.y - toward;
+      }
+      vNormal = normal;
+      vColor = color;
+      vMaterial = material;
+    }`;
+  const fragment = `
+    precision highp float;
+    uniform sampler2D groundPhoto;
+    uniform sampler2D skyPhoto;
+    uniform sampler2D treePhoto;
+    uniform float clockTime;
+    uniform vec3 center;
+    vec3 skyColor(vec3 ray) {
+      vec3 d = normalize(ray);
+      vec2 uv=vec2(.5+atan(d.z,d.x)/6.2831853, .5-asin(clamp(d.y,-1.0,1.0))/3.14159265);
+      return texture2D(skyPhoto,uv).rgb;
+    }
+    varying float vDepth;
+    varying vec3 vPosition;
+    varying vec3 vNormal;
+    varying vec3 vColor;
+    varying float vMaterial;
+    void main() {
+      if (vMaterial > 3.5) {gl_FragColor=vec4(skyColor(vPosition),1.0);return;}
+      if (vMaterial > 2.5) {
+        vec4 leaf=texture2D(treePhoto,vec2(vNormal.x*.5+.5,.5-vNormal.y*.5));
+        if(leaf.a < .30) discard;
+        gl_FragColor=vec4(mix(leaf.rgb*(.83+vColor*.46),vec3(.68,.74,.74),smoothstep(90.,750.,vDepth)*.75),1.0);
+        return;
+      }
+      if (vMaterial > 1.5) {
+        vec2 uv = vNormal.xy;
+        float seed = vColor.y;
+        float edge = length(uv) + 0.075 * sin(uv.x * 7.0 + uv.y * 4.0 + seed)
+                                + 0.055 * cos(uv.y * 9.0 - uv.x * 3.5 + seed);
+        float alpha = (1.0 - smoothstep(0.24, 0.88, edge)) * vColor.x;
+        float lighting = 0.5 + 0.22 * uv.y + 0.13 * sin(seed);
+        gl_FragColor = vec4(mix(vec3(0.30, 0.33, 0.32), vec3(0.78, 0.80, 0.77), lighting) * (1.0 - .54 * vColor.z), alpha);
+        return;
+      }
+      vec3 p = vPosition;
+      vec3 light = normalize(vec3(-0.64, 1.0, -0.38));
+      float lambert = max(dot(normalize(vNormal), light), 0.0);
+      vec3 color = vColor * (0.62 + 0.43 * lambert);
+      if (vMaterial < -.5) {
+        vec3 closeDetail = texture2D(groundPhoto,p.xz*.075).rgb;
+        vec3 broadDetail = texture2D(groundPhoto,vec2(-p.z,p.x)*.012).rgb;
+        float beach = 1.0-smoothstep(.5,4.0,p.y);
+        color = mix(closeDetail*.66+broadDetail*.34, vec3(.62,.58,.46)*(closeDetail.g+.58), beach);
+        color *= .84 + .22 * lambert;
+      } else if (vMaterial > 0.5) {
+        float a=sin(p.x*.60+p.z*.45+clockTime*1.7), b=cos(p.z*1.23-p.x*.16-clockTime*1.3);
+        vec3 n=normalize(vec3(a*.10,1.0,b*.11));
+        vec3 ray=normalize(p-center);
+        float fresnel=.10+.75*pow(1.-clamp(dot(-ray,n),0.,1.),3.);
+        color=mix(vec3(.045,.23,.24)*(1.+.10*a),skyColor(reflect(ray,n)),fresnel);
+        color+=vec3(1.,.88,.68)*pow(max(dot(reflect(ray,n),light),0.),76.)*.65;
+      } else {
+        vec2 uv=abs(vNormal.y)>.65?p.xz:vec2(p.x+p.z,p.y);
+        vec3 grain=texture2D(groundPhoto,uv*.27).rgb;
+        color*=.85+grain.g*.34;
+      }
+      gl_FragColor = vec4(mix(color, vec3(.67,.74,.76), smoothstep(95.0, 760.0, vDepth) * .88), 1.0);
+    }`;
+
+  function compile(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    return shader;
+  }
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const shader = compile(type, source);
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const timeLocation = gl.getUniformLocation(program,'clockTime');
+  const configure = (unit,name,base,path,source) => {
+    const tex=gl.createTexture();
+    const bind=()=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);};
+    bind();
+    gl.uniform1i(gl.getUniformLocation(program,name),unit);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(base));
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    function uploadPhoto(img) {
+      bind();
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+      requestDraw();
+    }
+    if(source) uploadPhoto(source);
+    else {const img=new Image();img.onload=()=>uploadPhoto(img);img.src=path;}
+  };
+  configure(0,'groundPhoto',[96,111,78,255],'art/grass.jpg');
+  configure(1,'skyPhoto',[157,185,202,255],'art/sky.jpg');
+  configure(2,'treePhoto',[66,94,58,255],null,treeTexture());
+  const meshes = Array.from({length: 6}, () => ({buffer: gl.createBuffer(), count: 0}));
+  const smokeBuffer = new Float32Array((refineryLayout.stacks.length + 1) * puffsPerStack * smokeCorners.length * 10);
+  const stride = 10 * Float32Array.BYTES_PER_ELEMENT;
+  const attributes = [['position', 3, 0], ['normal', 3, 3], ['color', 3, 6], ['material', 1, 9]]
+    .map(([name, count, offset]) => ({location: gl.getAttribLocation(program, name), count, offset}));
+  for (const {location} of attributes) gl.enableVertexAttribArray(location);
+  function upload(mesh, data, usage) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+    mesh.count = data.length / 10;
+  }
+  function drawMesh({buffer, count}) {
+    if (!count) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    for (const attribute of attributes) {
+      gl.vertexAttribPointer(attribute.location, attribute.count, gl.FLOAT, false, stride,
+        attribute.offset * Float32Array.BYTES_PER_ELEMENT);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+  }
+  const uniforms = Object.fromEntries(['right', 'up', 'toward', 'frame', 'center', 'perspective'].map(name => [name, gl.getUniformLocation(program, name)]));
+  upload(meshes[5],new Float32Array([[-1,-1],[3,-1],[-1,3]].flatMap(([x,y])=>[x,y,0,0,0,0,0,0,0,4])),gl.STATIC_DRAW);
+  gl.enable(gl.DEPTH_TEST);
+  gl.clearColor(.072, .148, .139, 1);
+  return {
+    setTerrain(data) { upload(meshes[0], data, gl.STATIC_DRAW); },
+    setObjects(data) { upload(meshes[1], data, gl.STATIC_DRAW); },
+    setMoving(data) { upload(meshes[2], data, gl.DYNAMIC_DRAW); },
+    setFlight(data) { upload(meshes[4], data, gl.DYNAMIC_DRAW); },
+    draw(camera, frame, width, height, exhaust, time, training) {
+      gl.viewport(0, 0, width, height);
+      if (frame.perspective) gl.clearColor(0, 0, 0, 0);
+      else gl.clearColor(.072, .148, .139, 1);
+      gl.uniform1f(uniforms.perspective, frame.perspective ? 1 : 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniform3fv(uniforms.right, frame.right);
+      gl.uniform3fv(uniforms.up, frame.up);
+      gl.uniform3fv(uniforms.toward, frame.toward);
+      gl.uniform2f(uniforms.frame, frame.horizontal, frame.vertical);
+      gl.uniform3f(uniforms.center, camera.x, camera.y, camera.z);
+      gl.uniform1f(timeLocation,time % 600);
+      if(frame.perspective) { gl.depthMask(false); drawMesh(meshes[5]);gl.depthMask(true); }
+      drawMesh(meshes[0]);
+      drawMesh(meshes[1]);
+      if (!training) {
+        drawMesh(meshes[2]);
+      }
+      drawMesh(meshes[4]);
+      if (!exhaust.length) return;
+      fillSmoke(smokeBuffer, exhaust, time, frame.toward);
+      upload(meshes[3], smokeBuffer.subarray(0, exhaust.length * puffsPerStack * smokeCorners.length * 10), gl.DYNAMIC_DRAW);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      drawMesh(meshes[3]);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+  };
+}
+
+const defaults = {azimuth: .44, elevation: .99, zoom: 1, top: false, x: 0, y: 3.5, z: 0};
+const camera = {...defaults};
+const maxZoom = 3.2 * mapScale;
+const cameraRange = (aspect, top) => Math.max(extent * (top ? 1.02 : .79), extent * (top ? 1.02 : 1.15) / aspect);
+let map, mission;
+let exhaust;
+let renderer;
+let mapCanvas = scene;
+const plan = document.createElement('canvas');
+plan.width = 720;
+plan.height = 720;
+let scheduled = false;
+let selectedObject;
+let selectionButton;
+let activeFlight;
+let previewFlight;
+let training = true;
+let trainingGear = 'fpv';
+let savedLessons = [];
+try { const saved=JSON.parse(localStorage.getItem('island.lessons.v1')); if(Array.isArray(saved)) savedLessons=saved.filter(key=>key in fleet); } catch {}
+const passedLessons = new Set(savedLessons);
+let mapStart = 0;
+let movingFrame = -1;
+let fixedObjects = [], movingObjects = [];
+let objectControls = [];
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+const fleetButtons = Object.entries(fleet).map(([gear, {name}]) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = name;
+  button.addEventListener('click', () => {
+    if (training) {
+      trainingGear = gear;
+      focusTraining();
+      renderTraining();
+    } else {
+      mission.gear = gear;
+      ui('objectFeedback').hidden = true;
+      renderFleet();
+      refreshSectors();
+    }
+    setFleetOpen(false, true);
+  });
+  return {gear, button};
+});
+ui('fleet').replaceChildren(...fleetButtons.map(({button}) => button));
+
+function setFleetOpen(open, focus = false) {
+  ui('fleetPanel').hidden = !open;
+  ui('fleetToggle').setAttribute('aria-expanded', String(open));
+  if (focus && !open) ui('fleetToggle').focus({preventScroll: true});
+}
+
+function renderFleet() {
+  const gear = training ? trainingGear : mission.gear;
+  const pressure = training ? 0 : launchPressure(map, mission);
+  const shore = training ? 0 : shorePressure(map);
+  for (const {gear: option, button} of fleetButtons) {
+    const blocked = !['fpv', 'boat'].includes(option) && pressure >= 4;
+    button.setAttribute('aria-pressed', String(option === gear));
+    button.toggleAttribute('data-blocked', blocked);
+    button.toggleAttribute('data-passed', training && passedLessons.has(option));
+  }
+  ui('selectedGear').textContent = fleet[gear].name;
+  let warning = '';
+  if (!training) {
+    warning = gear === 'boat'
+      ? ['Берег чист.', 'Береговой огонь добавит ход.', 'Два береговых расчёта активны. На воде возможен перехват.'][shore]
+      : gear === 'fpv'
+        ? `Помехи запуску ${pressure}/6. FPV готов.`
+        : pressure >= 4 ? `Запуск заблокирован · помехи ${pressure}/6.`
+          : pressure ? `Запуск займёт 2 хода · помехи ${pressure}/6.` : 'Запуск за 1 ход.';
+  }
+  ui('fleetStatus').textContent = [fleet[gear].purpose, warning].filter(Boolean).join(' ');
+}
+
+function renderTraining(report) {
+  const {name} = fleet[trainingGear];
+  ui('trainingProgress').textContent = `Учебный центр · ${passedLessons.size}/${fleetButtons.length}`;
+  ui('trainingReport').textContent = report ?? (passedLessons.has(trainingGear)
+    ? `${name} · упражнение пройдено.`
+    : trainingGear === 'boat' ? 'Проведите БЭК через восемь пар буёв.' : `${name} · взлетите и пройдите восемь колец.`);
+  ui('lessonTitle').textContent = name + (trainingGear==='boat'?' · Фарватер':' · Прибрежный маршрут');
+  ui('startLesson').textContent = passedLessons.has(trainingGear) ? 'Повторить упражнение' : 'Начать упражнение';
+  ui('startMission').hidden = passedLessons.size !== fleetButtons.length;
+  renderFleet();
+}
+
+function focusTraining() {
+  previewFlight = createFlight(map, trainingGear, trainingCourse(map, trainingGear));
+  const {x, y, z} = previewFlight;
+  Object.assign(camera, defaults, {x, y:y+1.2, z, zoom:6.4, top:false});
+  requestDraw();
+}
+
+function renderMission(report) {
+  const {fullLeft, isolateLeft, fullTotal, isolateTotal, outstandingWaves} = missionGoals(map, mission);
+  const victory = mission.victory;
+  ui('clearProgress').max = fullTotal;
+  ui('clearProgress').value = fullTotal - fullLeft - Number(victory !== 'clear');
+  ui('isolateProgress').max = isolateTotal;
+  ui('isolateProgress').value = isolateTotal - isolateLeft - Number(victory !== 'isolate');
+  ui('clearGoal').classList.toggle('complete', victory === 'clear');
+  ui('isolateGoal').classList.toggle('complete', victory === 'isolate');
+  ui('clearGoal').hidden = victory === 'isolate';
+  ui('isolateGoal').hidden = victory === 'clear';
+  ui('clearDetail').textContent = victory === 'clear' ? 'Остров демилитаризован.'
+    : fullLeft ? `Осталось ${fullLeft} целей, включая будущие подкрепления.` : 'Центр доступен для реактивного дрона.';
+  ui('isolateDetail').textContent = victory === 'isolate' ? 'Мир достигнут. Центр уцелел.'
+    : isolateLeft ? `Осталось ${isolateLeft} целей. Мосты, энергоснабжение и военные объекты.` : 'Центр готов принять условия мира.';
+  const blocked = mission.refineryUntil - mission.turn;
+  const openBridges = map.bridges.filter(bridge => bridge.defense > 0).length;
+  const support = victory ? 'Миссия завершена.' : blocked > 0 ? `НПЗ остановлен ещё на ${blocked} х.`
+    : outstandingWaves ? `${openBridges ? 'Подкрепление' : 'Подкрепление на материке'} через ${Math.max(1, mission.nextWave - mission.turn)} х.`
+      : 'Новых подкреплений нет.';
+  ui('supportDetail').textContent = `Ход ${mission.turn} · Бюджет ${mission.budget} · Мосты ${openBridges}/4. ${support}`;
+  ui('mission').toggleAttribute('data-victory', Boolean(victory));
+  ui('advanceTurn').disabled = Boolean(activeFlight || victory) || (!outstandingWaves && blocked <= 0);
+  ui('restartMission').hidden = !victory;
+  ui('missionReport').textContent = report;
+  renderFleet();
+}
+
+function createObjectButton(object, className) {
+  const kind = objectKinds[object.kind];
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.style.setProperty('--pin', kind.color);
+  button.setAttribute('aria-pressed', 'false');
+  const icon = document.createElement('span');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = kind.icon;
+  button.append(icon);
+  return button;
+}
+
+function setupObjects() {
+  selectedObject = selectionButton = undefined;
+  ui('objectCard').hidden = true;
+  ui('objectFeedback').hidden = true;
+  ui('pins').replaceChildren();
+  ui('objectList').replaceChildren();
+  objectControls = [];
+  syncObjectControls();
+}
+
+function syncObjectControls() {
+  const added = map.objects.length > objectControls.length;
+  for (const object of map.objects.slice(objectControls.length)) {
+    const featured = object.kind === 'arch' || object.kind === 'command' || object.kind === 'refinery';
+    const pin = createObjectButton(object, featured ? 'pin featured' : 'pin');
+    pin.addEventListener('click', () => selectObject(object, pin));
+    const row = createObjectButton(object, '');
+    row.append(object.title);
+    row.addEventListener('click', () => {
+      selectObject(object, row);
+      focusObject();
+      if (window.matchMedia('(max-width: 660px)').matches) viewport.scrollIntoView({block: 'nearest'});
+    });
+    const item = document.createElement('li');
+    item.append(row);
+    objectControls.push({object, pin, row, item});
+    ui('pins').append(pin);
+    ui('objectList').append(item);
+  }
+  for (const {object, pin, row} of objectControls) {
+    const status = isInactive(object) ? ({offline: 'остановлен', peace: 'мир', disarmed: 'разоружён'}[object.state] ?? 'выведен из строя')
+      : object.marked ? 'отмечен разведчиком' : '';
+    const label = status ? `${object.title} · ${status}` : object.title;
+    for (const button of [pin, row]) {
+      button.classList.toggle('spent', isInactive(object));
+      button.classList.toggle('marked', Boolean(object.marked) && !isInactive(object));
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
+  }
+  if (added) updateObjectFilter();
+}
+
+function updateObjectFilter() {
+  const category = ui('objectFilter').value;
+  const matches = object => category === 'all' || objectKinds[object.kind].group === category;
+  let count = 0;
+  for (const {object, item, pin} of objectControls) {
+    item.hidden = pin.hidden = !matches(object);
+    if (!item.hidden) count++;
+  }
+  if (selectedObject && !matches(selectedObject)) selectObject(undefined);
+  ui('objectCount').textContent = String(count);
+  requestDraw();
+}
+
+function selectObject(object, button) {
+  selectedObject = object;
+  selectionButton = button;
+  ui('objectFeedback').hidden = true;
+  for (const item of objectControls) {
+    const pressed = String(item.object === object);
+    item.pin.setAttribute('aria-pressed', pressed);
+    item.row.setAttribute('aria-pressed', pressed);
+  }
+  renderObjectCard();
+  requestDraw();
+}
+
+function focusObject() {
+  if (!selectedObject) return;
+  const position = objectPosition(selectedObject, motionTime());
+  camera.x = position.x;
+  camera.z = position.z;
+  camera.zoom = selectedObject.kind === 'refinery' ? 4.6 : maxZoom;
+  if (selectedObject.kind === 'arch') {
+    camera.azimuth = -selectedObject.bridge.bearing + .16;
+    camera.elevation = .57;
+  }
+  requestDraw();
+}
+
+function renderObjectCard(focusAction = false) {
+  const object = selectedObject, card = ui('objectCard');
+  card.hidden = !object;
+  if (!object) return;
+  ui('objectTitle').textContent = object.title;
+  const actions = ui('objectActions');
+  const defenseBar = ui('objectDefense');
+  actions.replaceChildren();
+  function action(title, listener, disabled = false) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = title;
+    button.disabled = disabled;
+    button.addEventListener('click', listener);
+    actions.append(button);
+    return button;
+  }
+  const zoomAction = ui("sectorSelect");
+  const operation = sortie(map, mission, object);
+  const capacity = object.bridge?.maxDefense ?? targetRules[object.kind].health ?? 0;
+  const health = object.bridge?.defense ?? object.health;
+  defenseBar.hidden = capacity < 2;
+  defenseBar.replaceChildren(...Array.from({length: capacity}, (_, index) => {
+    const segment = document.createElement('span');
+    segment.classList.toggle('charged', index < health);
+    return segment;
+  }));
+
+  let detail;
+  let primary;
+  if (object.kind === 'command') {
+    const {fullLeft, isolateLeft} = missionGoals(map, mission);
+    if (object.state === 'active') {
+      detail = isolateLeft ? `Для мира осталось изолировать ${isolateLeft} целей.` : 'Остров изолирован. Можно предъявить условия мира.';
+      detail += fullLeft ? ` Для ликвидации осталось целей: ${fullLeft}.`
+        : operation.error ? ` ${operation.error}` : '';
+      const peace = action('Принудить к миру', () => {
+        if (acceptPeace(map, mission, object)) refreshMission('Центр принял условия мира. Оставшийся контингент на острове разоружён.');
+      }, Boolean(isolateLeft || mission.victory));
+      if (!peace.disabled) primary = peace;
+    } else {
+      detail = object.state === 'peace' ? 'Центр принял условия мира.' : 'Центр уничтожен.';
+    }
+  } else if (object.kind === 'refinery') {
+    detail = isInactive(object) ? `НПЗ остановлен ещё на ${mission.refineryUntil - mission.turn} х.`
+      : `Остановка завода задерживает подкрепления и сокращает бюджет на ${refineryCost}.`;
+  } else if (isInactive(object)) {
+    detail = object.bridge ? 'Пролёт разрушен. Переправа закрыта.'
+      : object.state === 'disarmed' ? 'Разоружён по условиям мира.' : 'Объект выведен из строя.';
+  } else {
+    const details = {
+      energy: 'Линия электропередачи через пролив.',
+      arch: 'Самый защищённый мост. Арка над фарватером.',
+      gun: 'Мобильный пулемётный расчёт обстреливает БЭК.',
+      ship: 'Военный корабль. Цель для БЭК.',
+      defense: object.suppressedUntil > mission.turn ? 'ПВО временно отвлечена.' : 'Мешает запуску дронов.',
+      jammer: 'Мешает запуску дронов.',
+      reserve: object.zone === 'island' ? 'Подкрепление на острове.' : 'Подкрепление на материке.'
+    };
+    detail = details[object.kind] ?? '';
+    if (capacity > 1) detail += ` Защита ${health}/${capacity}.`;
+    if (object.marked) detail += ' Цель отмечена разведчиком.';
+  }
+  if (!isInactive(object) && !mission.victory) {
+    if (operation.error) {
+      if (object.kind !== 'command') detail += ` ${operation.error}`;
+    } else {
+      primary = action(operation.action, () => {
+        const next = sortie(map, mission, object);
+        if (!next.error) beginFlight(createFlight(map, mission.gear, undefined, object, next));
+      });
+    }
+  }
+  ui('objectStatus').textContent = detail.trim();
+  if (focusAction) (primary ?? zoomAction).focus({preventScroll: true});
+}
+
+function refreshMission(result, events = [], fromCard = true) {
+  syncObjectControls();
+  fixedObjects = map.objects.filter(object => !object.motion);
+  movingObjects = map.objects.filter(object => object.motion);
+  renderMission([result, ...events].filter(Boolean).join(' '));
+  redrawObjects();
+  refreshSectors();
+  const feedback = ui('objectFeedback');
+  feedback.textContent = [fromCard ? result : '', ...events].filter(Boolean).join(' ');
+  feedback.hidden = !feedback.textContent;
+}
+
+function motionTime() {
+  return reducedMotion.matches ? 0 : Math.max(0, (performance.now() - mapStart) / 1000);
+}
+
+function drawPins(frame, time, width, height) {
+  for (const {object, pin} of objectControls) {
+    if (pin.hidden) continue;
+    const {x, z} = objectPosition(object, time);
+    const bridge = object.bridge;
+    const y = bridge
+      ? bridge.deck + (bridge.arch && bridge.defense ? bridgeProfile(bridge).archHeight + 3 : 3)
+      : Math.max(0, map.ground(x, z)) + objectKinds[object.kind].height;
+    const px = x - camera.x, pz = z - camera.z, py = y - 3.5;
+    const screenX = (.5 + (frame.right[0] * px + frame.right[2] * pz) / (2 * frame.horizontal)) * width;
+    const screenY = (.5 - (frame.up[0] * px + frame.up[1] * py + frame.up[2] * pz) / (2 * frame.vertical)) * height;
+    const visible = screenX >= 10 && screenX <= width - 10 && screenY >= 10 && screenY <= height - 10;
+    pin.style.visibility = visible ? '' : 'hidden';
+    pin.style.transform = `translate(${Math.round(screenX - 17)}px, ${Math.round(screenY - 17)}px)`;
+  }
+}
+
+function drawFallbackPlan() {
+  if (training) {
+    const scale = plan.width / span;
+    const toScreen = value => plan.width / 2 + value * scale;
+    drawPlanBackground(plan, map, toScreen, toScreen, scale);
+  } else {
+    drawPlan(plan, map);
+  }
+}
+
+function redrawObjects() {
+  movingFrame = -1;
+  canvasSites = canvasMoving = undefined;
+  if (renderer) renderer.setObjects(makeMissionGeometry(map, fixedObjects, 0, map.fixedSolids));
+  drawPlan(mini, map);
+  if (!renderer) drawFallbackPlan();
+  requestDraw();
+}
+
+function usePlan() {
+  if (mapCanvas === scene) {
+    mapCanvas = scene.cloneNode();
+    scene.replaceWith(mapCanvas);
+    bindCameraInput();
+  }
+  renderer = undefined;
+  camera.top = true;
+  ui('help').textContent = 'Перетаскивайте карту, чтобы перемещаться. Колесо мыши или жест двумя пальцами меняют масштаб.';
+  if (map) drawFallbackPlan();
+  if (activeFlight) {
+    followFlight();
+    mapCanvas.setAttribute('aria-label', 'Ручное управление аппаратом');
+    mapCanvas.focus({preventScroll: true});
+    requestDraw();
+  } else {
+    updateView();
+  }
+}
+
+function initRenderer() {
+  try {
+    const gl = scene.getContext('webgl', {antialias: true, alpha: true});
+    if (!gl) throw new Error('WebGL unavailable');
+    renderer = createRenderer(gl);
+  } catch (error) {
+    console.warn(error.message);
+    usePlan();
+  }
+}
+
+function loadTerrain(seed) {
+  canvasTerrain = undefined;
+  map = createMap(seed);
+  map.fixedSolids = new Map();
+  map.movingSolids = new Map();
+  mission = createMission(map);
+  exhaust = refineryExhaust(map);
+  fixedObjects = map.objects.filter(object => !object.motion);
+  movingObjects = map.objects.filter(object => object.motion);
+  mapStart = performance.now();
+  movingFrame = -1;
+  if (renderer) renderer.setTerrain(makeGeometry(map));
+  setupObjects();
+  redrawObjects();
+  if (!training) renderMission('Выберите аппарат в парке и цель на карте.');
+  ui('seed').textContent = `Код карты ${seed.toString(16).toUpperCase()}`;
+  ui('cities').textContent = map.cities.length;
+  ui('lakes').textContent = map.lakes.length;
+  ui('bridges').textContent = map.bridges.length;
+  ui('summary').textContent = `Карта ${seed.toString(16)}. Городов: ${map.cities.length}. Озёр: ${map.lakes.length}. Мостов: ${map.bridges.length}.`;
+  requestDraw();
+}
+
+const heldFlightKeys = new Set();
+const touchAxes = {turn: 0, look: 0};
+const touchOwners = new Map();
+function resetFlightInput() {
+  heldFlightKeys.clear();
+  for (const {zone} of touchOwners.values()) zone.classList.remove('pressed');
+  touchOwners.clear();
+  touchAxes.turn = touchAxes.look = 0;
+  if (activeFlight) activeFlight.lastFrame = undefined;
+}
+function readFlightInput() {
+  const held = (...keys) => Number(keys.some(key => heldFlightKeys.has(key)));
+  return {turn: clamp(touchAxes.turn + held('KeyD','ArrowRight') - held('KeyA','ArrowLeft'), -1, 1),
+    look: clamp(touchAxes.look + held('KeyW','ArrowUp') - held('KeyS','ArrowDown'), -1, 1),
+    powerStep: held('KeyE') - held('KeyQ')};
+}
+
+function followFlight() {
+  const f = activeFlight;
+  Object.assign(camera, {x: f.x, y: f.y + (f.isBoat ? .55 : .25), z: f.z});
+}
+
+function beginFlight(flight) {
+  if (activeFlight) return;
+  activeFlight = flight;
+  flight.hazards = flight.course ? 1 : flight.isBoat ? shorePressure(map)
+    : map.objects.filter(o => o.kind === 'defense' && !isInactive(o) && !(o.suppressedUntil > mission.turn)).length;
+  flight.previousCamera = {...camera};
+  setFleetOpen(false);
+  for (const id of ['training', 'mission', 'missionSide']) ui(id).inert = true;
+  for (const id of ['flightArt', 'flightHud', 'flightControls']) ui(id).hidden = false;
+  ui('mapControls').hidden = true;
+  ui('flightHeightMetric').hidden = flight.isBoat;
+  ui('flightKeys').textContent = 'E/Q мощность · стрелки ориентация';
+  ui('flightRangeLabel').textContent = flight.course ? (flight.isBoat ? 'До буёв' : 'До кольца') : 'До створа';
+  ui('flightTitle').textContent = flight.course ? fleet[flight.gear].name
+    : `${fleet[flight.gear].name} · ${flight.object.title}`;
+  pointers.clear();
+  viewport.classList.add('is-flying');
+  document.body.classList.remove('briefing');
+  viewport.scrollIntoView({block: 'start'});
+  ui('endFlight').textContent = 'Прервать';
+  followFlight();
+  mapCanvas.setAttribute('aria-label', 'Ручное управление аппаратом');
+  mapCanvas.focus({preventScroll: true});
+  requestDraw();
+}
+
+function endFlightView(f, result, gate, time) {
+  const arrived = result === 'arrived';
+  const obj = f.object;
+  const point = obj && arrived ? objectPosition(obj, time) : gate;
+  const x = arrived ? point.x : f.x + Math.sin(f.heading) * 5;
+  const z = arrived ? point.z : f.z - Math.cos(f.heading) * 5;
+  const y = arrived && obj ? (obj.bridge?.deck ?? flightHeightAt(map, x, z) + (f.isBoat ? .3 : 1.5))
+    : arrived ? gate.y : f.y;
+  const impact = !obj || f.gear !== 'scout' && !(f.gear === 'slow' && obj.kind === 'defense');
+  f.ending = {result, age: 0, x, y, z, burst: arrived ? Boolean(obj && impact) : true, water: f.isBoat, practice: Boolean(f.course)};
+  f.pulse = null;
+  if (f.ending.burst) {
+    camera.x = x - 18 * Math.sin(f.heading);
+    camera.z = z + 18 * Math.cos(f.heading);
+    camera.y = Math.max(y + 5, flightHeightAt(map, camera.x, camera.z) + 3);
+    f.pitch = Math.atan2(y - camera.y, 18);
+  }
+  if (arrived && obj) {
+    f.resolution = resolveSortie(map, mission, obj, f.operation);
+    if (impact && !f.isBoat) map.impactSmoke = {x, y, z, soot: 1, until: performance.now() + 14000};
+    if (obj.motion && isInactive(obj)) obj.wreck = {x: point.x, z: point.z, bearing: point.bearing};
+    fixedObjects = map.objects.filter(o => !o.motion);
+    movingObjects = map.objects.filter(o => o.motion);
+    redrawObjects();
+  }
+  ui('flightHint').textContent = f.resolution?.result ?? (arrived ? 'Упражнение пройдено' : result);
+  ui('flightHint').toggleAttribute('data-alert', !arrived);
+  ui('flightControls').hidden = true;
+  ui('endFlight').textContent = 'В парк';
+}
+
+function finishFlight(result) {
+  const flight = activeFlight;
+  if (!flight) return;
+  result = flight.ending?.result ?? result;
+  resetFlightInput();
+  activeFlight = undefined;
+  Object.assign(camera, flight.previousCamera);
+  if (!renderer) camera.top = true;
+  for (const id of ['training', 'mission', 'missionSide']) ui(id).inert = false;
+  for (const id of ['flightArt', 'flightHud', 'flightControls']) ui(id).hidden = true;
+  ui('mapControls').hidden = false;
+  viewport.classList.remove('is-flying');
+  updateView();
+  if (flight.course) {
+    if (result === 'arrived') {
+      passedLessons.add(flight.gear);
+      try {localStorage.setItem('island.lessons.v1',JSON.stringify([...passedLessons]));} catch {}
+      const complete = passedLessons.size === fleetButtons.length;
+      renderTraining(complete ? 'Учебный центр пройден. Можно переходить к миссии.'
+        : `${fleet[flight.gear].name} · упражнение пройдено. Выберите следующий аппарат в парке.`);
+    } else {
+      renderTraining(result === 'cancelled' ? 'Упражнение прервано.' : `${result} Повторите упражнение.`);
+    }
+    ui('training').scrollIntoView({block: 'nearest'});
+    const next = result === 'arrived' && !ui('startMission').hidden ? 'startMission' : 'startLesson';
+    ui(next).focus({preventScroll: true});
+  } else if (result === 'arrived') {
+    const resolution = flight.resolution;
+    refreshMission(resolution.result, resolution.events);
+    refreshSectors();
+  } else {
+    const cancelled = result === 'cancelled';
+    refreshMission(cancelled ? 'Вылет прерван.' : result, cancelled ? [] : advanceMission(map, mission, 1));
+  }
+}
+
+function tickFlight(now, time) {
+  const flight = activeFlight;
+  if (!flight) return;
+  let gate = currentGate(flight, map, time);
+  const elapsed = clamp((now - (flight.lastFrame ?? now)) / 1000, 0, .08);
+  flight.lastFrame = now;
+  if (flight.ending) {
+    const end = flight.ending;
+    end.age += elapsed;
+    if (end.age >= (end.burst ? 4.2 : 1.2)) {
+      finishFlight(end.result);
+      return;
+    }
+    const ease = 1 - Math.exp(-6 * elapsed);
+    const yaw = Math.atan2(end.x - camera.x, camera.z - end.z) - flight.heading;
+    flight.heading += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * ease;
+    flight.pitch = mix(flight.pitch, Math.atan2(end.y - camera.y, Math.max(.1, distance(camera, end))), ease);
+    flight.bank *= 1 - ease;
+    return gate;
+  }
+  if (elapsed) {
+    const input = readFlightInput(flight);
+    const steps = Math.ceil(elapsed * 60);
+    for (let i = 0; i < steps; i++) {
+      const dt = elapsed / steps;
+      const movement = stepFlight(flight, map, gate, input, dt);
+      const result = movement || updatePulse(flight, dt);
+      if (result === 'nextBuoy') {gate=currentGate(flight);continue;}
+      if (result === 'arrived' && flight.course && flight.gateIndex + 1 < flight.course.gates.length) {
+        flight.gateIndex++;
+        gate = currentGate(flight, map, time);
+      } else if (result) {
+        followFlight();
+        endFlightView(flight, result, gate, time);
+        ui('flightHull').textContent = `Корпус ${flight.hull}/2`;
+        return gate;
+      }
+    }
+  }
+  followFlight();
+  const heightAboveSurface = flight.y - flightHeightAt(map, flight.x, flight.z) - 1.8;
+  ui('flightRange').textContent = `${Math.round(distance(flight, gate) * metersPerUnit)} м`;
+  ui('flightHeight').textContent = `${Math.round(Math.max(0, heightAboveSurface) * metersPerUnit)} м`;
+  ui('flightSpeed').textContent = `${Math.round(100 * flight.power)}%`;
+  const charge = Math.ceil(100 * flight.fuel / flight.profile.endurance);
+  ui('flightPower').value = charge;
+  ui('flightPowerText').textContent = `${charge}%`;
+  ui('flightHull').textContent = `Корпус ${flight.hull}/2`;
+  let hint;
+  if (flight.noticeTime > 0) {
+    hint = flight.notice;
+  } else if (!flight.course && (flight.started || flight.isBoat)) {
+    hint = flight.isBoat ? 'Ведите БЭК к метке.' : flight.y > gate.y + gateTolerance
+      ? 'Метка ниже. Снизьтесь.' : flight.y < gate.y - gateTolerance ? 'Метка выше. Наберите высоту.' : 'Следуйте к метке.';
+  } else if (flight.isBoat) {
+    hint = flight.started ? 'Ведите катер между буями.' : 'Слева проведите вверх для хода. Справа задайте курс.';
+  } else if (!flight.started) {
+    hint = 'Слева проведите вверх для взлёта. Справа задайте курс и наклон.';
+
+  } else if (flight.y < gate.y - gateTolerance) {
+    hint = 'Кольцо выше. Наберите высоту.';
+  } else if (flight.y > gate.y + gateTolerance) {
+    hint = 'Кольцо ниже. Снизьтесь.';
+  } else {
+    hint = 'Летите к кольцу на этой высоте.';
+  }
+  ui('flightHint').toggleAttribute('data-alert', flight.noticeTime > 0);
+  if (flight.course) hint = `${flight.gateIndex + 1}/${flight.course.gates.length} · ${flight.isBoat ? 'Створ' : lessonNames[flight.gateIndex]} · ${hint}`;
+  if (ui('flightHint').textContent !== hint) ui('flightHint').textContent = hint;
+  return gate;
+}
+
+function drawFlightOverlay(frame, gate, width, height, ratio) {
+  const canvas = ui('flightArt');
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, width, height);
+  const flight = activeFlight;
+  ctx.save();
+  ctx.scale(ratio, ratio);
+  const w = width / ratio, h = height / ratio;
+  paintEffects(ctx, flight, frame, w, h);
+  const cx = w / 2, cy = h / 2;
+  if (flight.hitFlash > 0 && !reducedMotion.matches) {
+    ctx.fillStyle = `rgba(185,64,30,${flight.hitFlash * .53})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+  ctx.lineWidth = 2;
+  ctx.shadowColor = '#16332d';
+  ctx.shadowBlur = 3;
+  ctx.strokeStyle = '#f1faea';
+  ctx.beginPath();
+  ctx.moveTo(cx - 17, cy); ctx.lineTo(cx - 6, cy);
+  ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + 17, cy);
+  ctx.moveTo(cx, cy + 5); ctx.lineTo(cx, cy + 10);
+  ctx.stroke();
+  if (!flight.ending) {
+    const dot = axis => (gate.x - camera.x) * axis[0] + (gate.y - camera.y) * axis[1] + (gate.z - camera.z) * axis[2];
+    const depth = -dot(frame.toward);
+    const dx = dot(frame.right), dy = dot(frame.up);
+    const px = cx + dx * cx / (frame.horizontal * Math.max(depth, .22));
+    const py = cy - dy * cy / (frame.vertical * Math.max(depth, .22));
+    const visible = depth > .22 && px > 22 && px < w - 22 && py > 26 && py < h - 26;
+    const color = flight.isBoat ? '#a1f6ff' : '#e1ff8e';
+    if (visible && !flight.course) {
+      ctx.strokeStyle = color;
+      ctx.translate(px, py);
+      ctx.rotate(pi / 4);
+      ctx.strokeRect(-7, -7, 14, 14);
+    } else if (!visible) {
+      const angle = depth <= 0 ? (dx >= 0 ? 0 : pi) : Math.atan2(py - cy, px - cx);
+      const reach = Math.min((cx - 24) / Math.max(.001, Math.abs(Math.cos(angle))),
+        (cy * .45) / Math.max(.001, Math.abs(Math.sin(angle))));
+      ctx.translate(cx + reach * Math.cos(angle), cy + reach * Math.sin(angle));
+      ctx.rotate(angle);
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-7, -7); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// Canvas fallback uses the same camera and meshes, with a coarser landscape.
+function groupedFaces(data) {
+  const groups = new Map();
+  for (let i = 0; i < data.length; i += 30) {
+    const x = Math.floor((data[i] + data[i + 10] + data[i + 20]) / 144) * 48 + 24;
+    const z = Math.floor((data[i + 2] + data[i + 12] + data[i + 22]) / 144) * 48 + 24;
+    const key = x + ',' + z;
+    if (!groups.has(key)) groups.set(key, {x, z, faces: []});
+    const light = .74 + .26 * Math.max(0, (-.5 * data[i+3] + .8 * data[i+4] - .3 * data[i+5]));
+    const color = data.subarray(i + 6, i + 9).map(c => Math.round(c * light * 255));
+    groups.get(key).faces.push({i, color: 'rgb(' + color.join(',') + ')'});
+  }
+  return {data, groups};
+}
+
+let canvasTerrain, canvasSites, canvasMoving;
+function drawCanvasFlight(ctx, frame, width, height, effects, time) {
+  if (!canvasTerrain) canvasTerrain = groupedFaces(makeGeometry(map, true));
+  if (!canvasSites) canvasSites = groupedFaces(makeMissionGeometry(map, fixedObjects, 0, map.fixedSolids));
+  if (!training && (!canvasMoving || time !== canvasMoving.time)) {
+    canvasMoving = groupedFaces(makeMissionGeometry(map, movingObjects, time, map.movingSolids));
+    canvasMoving.time = time;
+  }
+  const queue = [];
+  const depthAt = (x, y, z) => -x * frame.toward[0] - y * frame.toward[1] - z * frame.toward[2];
+  const batches = [canvasTerrain, canvasSites, ...(training ? [] : [canvasMoving]), groupedFaces(effects)];
+  for (const {data, groups} of batches) {
+    for (const group of groups.values()) {
+      const gx = group.x - camera.x, gz = group.z - camera.z;
+      const depth = depthAt(gx, 10 - camera.y, gz);
+      const side = gx * frame.right[0] + (10 - camera.y) * frame.right[1] + gz * frame.right[2];
+      if (Math.hypot(gx, gz) > 260 || depth < -60 || Math.abs(side) > (depth + 60) * frame.horizontal + 60) continue;
+      for (const face of group.faces) {
+        const points = [];
+        for (let k = face.i; k < face.i + 30; k += 10) {
+          const x = data[k] - camera.x, y = data[k + 1] - camera.y, z = data[k + 2] - camera.z;
+          points.push([x * frame.right[0] + y * frame.right[1] + z * frame.right[2],
+            x * frame.up[0] + y * frame.up[1] + z * frame.up[2], depthAt(x, y, z)]);
+        }
+        if (points.every(v => v[2] < .22)) continue;
+        const polygon = [];
+        for (let i = 0; i < 3; i++) {
+          const a = points[(i + 2) % 3], b = points[i];
+          if ((a[2] < .22) !== (b[2] < .22)) {
+            const t = (.22 - a[2]) / (b[2] - a[2]);
+            polygon.push([mix(a[0], b[0], t), mix(a[1], b[1], t), .22]);
+          }
+          if (b[2] >= .22) polygon.push(b);
+        }
+        const screen = polygon.map(([x, y, d]) => [
+          width * (.5 + x / (2 * frame.horizontal * d)), height * (.5 - y / (2 * frame.vertical * d))
+        ]);
+        if (screen.every(p => p[0] < 0) || screen.every(p => p[0] > width) ||
+            screen.every(p => p[1] < 0) || screen.every(p => p[1] > height)) continue;
+        queue.push({screen, color: face.color, depth: polygon.reduce((sum, p) => sum + p[2], 0) / polygon.length});
+      }
+    }
+  }
+  ctx.clearRect(0, 0, width, height);
+  queue.sort((a, b) => b.depth - a.depth);
+  for (const {screen, color} of queue) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(...screen[0]);
+    for (let i = 1; i < screen.length; i++) ctx.lineTo(...screen[i]);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function requestDraw() {
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(now => {
+    scheduled = false;
+    if (!map || document.hidden) return;
+    const ratio = Math.min(devicePixelRatio || 1, activeFlight ? 1.35 : 1.75);
+    const time = motionTime();
+    const tick = Math.floor(time * 12);
+    const gate = tickFlight(now, tick / 12) ?? (previewFlight && currentGate(previewFlight));
+    const flight = activeFlight ?? previewFlight;
+    const width = Math.round(mapCanvas.clientWidth * ratio);
+    const height = Math.round(mapCanvas.clientHeight * ratio);
+    if (width < 1 || height < 1) return;
+    if (mapCanvas.width !== width) mapCanvas.width = width;
+    if (mapCanvas.height !== height) mapCanvas.height = height;
+    const frame = flight ? cockpitFrame(flight, width / height) : cameraFrame(camera, width / height);
+    if (renderer) {
+      if (!training && tick !== movingFrame) renderer.setMoving(makeMissionGeometry(map, movingObjects, tick / 12, map.movingSolids));
+      renderer.setFlight(flight ? makeFlightGeometry(flight, gate, frame) : new Float32Array());
+      const sources = isInactive(map.refinery) ? [] : exhaust;
+      const smoke = !training && map.impactSmoke?.until > now ? [...sources, map.impactSmoke] : sources;
+      renderer.draw(camera, frame, width, height, smoke, time, training);
+    } else if (flight) {
+      drawCanvasFlight(mapCanvas.getContext('2d'), frame, width, height, makeFlightGeometry(flight, gate, frame), tick / 12);
+    } else {
+      const context = mapCanvas.getContext('2d');
+      const scale = height / (2 * frame.vertical);
+      context.fillStyle = '#173534';
+      context.fillRect(0, 0, width, height);
+      context.drawImage(plan, width / 2 - (extent + camera.x) * scale, height / 2 - (extent + camera.z) * scale,
+        span * scale, span * scale);
+    }
+    movingFrame = tick;
+    if (activeFlight && gate) drawFlightOverlay(frame, gate, width, height, ratio);
+    else if (!training && !flight) drawPins(frame, tick / 12, mapCanvas.clientWidth, mapCanvas.clientHeight);
+    if (activeFlight) requestDraw();
+  });
+}
+
+function updateView() {
+  mapCanvas.setAttribute('aria-label', camera.top ? 'Вид сверху. Стрелки перемещают карту.' : 'Диорама. Стрелки вращают камеру.');
+  ui('mode').textContent = training ? 'Полигон' : camera.top ? 'Север ↑' : 'Обзор района';
+  requestDraw();
+}
+
+function adjustZoom(factor) {
+  camera.zoom = clamp(camera.zoom * factor, .65, maxZoom);
+  requestDraw();
+}
+
+const pointers = new Map();
+
+function movePlan(dx, dz) {
+  camera.x = clamp(camera.x + dx, -extent, extent);
+  camera.z = clamp(camera.z + dz, -extent, extent);
+}
+
+function bindCameraInput() {
+  mapCanvas.addEventListener('pointerdown', event => {
+    if (activeFlight || previewFlight) return;
+    mapCanvas.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+  });
+  mapCanvas.addEventListener('pointermove', event => {
+    if (activeFlight) return;
+    const old = pointers.get(event.pointerId);
+    if (!old) return;
+    const next = {x: event.clientX, y: event.clientY};
+    if (pointers.size === 2) {
+      const other = Array.from(pointers.entries()).find(([id]) => id !== event.pointerId)[1];
+      const previous = Math.hypot(old.x - other.x, old.y - other.y);
+      if (previous > 5) adjustZoom(Math.hypot(next.x - other.x, next.y - other.y) / previous);
+    } else if (pointers.size === 1) {
+      const dx = next.x - old.x, dy = next.y - old.y;
+      if (camera.top) {
+        const aspect = mapCanvas.clientWidth / mapCanvas.clientHeight;
+        const units = 2 * cameraRange(aspect, true) / (mapCanvas.clientHeight * camera.zoom);
+        movePlan(-dx * units, -dy * units);
+      } else {
+        camera.azimuth -= dx * .007;
+        camera.elevation = clamp(camera.elevation + dy * .006, .32, 1.49);
+      }
+      requestDraw();
+    }
+    pointers.set(event.pointerId, next);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    mapCanvas.addEventListener(type, event => pointers.delete(event.pointerId));
+  }
+  mapCanvas.addEventListener('wheel', event => {
+    if (activeFlight) return;
+    event.preventDefault();
+    adjustZoom(Math.exp(-clamp(event.deltaY, -100, 100) * .0035));
+  }, {passive: false});
+  mapCanvas.addEventListener('keydown', event => {
+    if (activeFlight) return;
+    switch (event.key) {
+      case '+': case '=': adjustZoom(1.18); break;
+      case '-': case '−': adjustZoom(1 / 1.18); break;
+      case 'ArrowLeft': if (camera.top) movePlan(-12, 0); else camera.azimuth += .1; break;
+      case 'ArrowRight': if (camera.top) movePlan(12, 0); else camera.azimuth -= .1; break;
+      case 'ArrowUp': if (camera.top) movePlan(0, -12); else camera.elevation = clamp(camera.elevation + .08, .32, 1.49); break;
+      case 'ArrowDown': if (camera.top) movePlan(0, 12); else camera.elevation = clamp(camera.elevation - .08, .32, 1.49); break;
+      default: return;
+    }
+    event.preventDefault();
+    requestDraw();
+  });
+}
+
+for (const id of ['powerZone', 'lookZone']) {
+  const zone = ui(id), pad = zone.firstElementChild;
+  const power = id === 'powerZone';
+  zone.addEventListener('pointerdown', e => {
+    if (!activeFlight || activeFlight.ending || touchOwners.has(id)) return;
+    e.preventDefault();
+    zone.setPointerCapture(e.pointerId);
+    const bounds = zone.getBoundingClientRect();
+    const start = {zone, id:e.pointerId, x:e.clientX, y:e.clientY, power:activeFlight.power};
+    touchOwners.set(id, start);
+    pad.style.left = (e.clientX - bounds.left) + 'px';
+    pad.style.top = (e.clientY - bounds.top) + 'px';
+    pad.firstElementChild.style.transform = 'translate(-50%, -50%)';
+    zone.classList.add('pressed');
+  });
+  zone.addEventListener('pointermove', e => {
+    const start = touchOwners.get(id);
+    if (start?.id !== e.pointerId || !activeFlight) return;
+    const dy = clamp((start.y - e.clientY) / (power ? 75 : 48), -1, 1);
+    const dx = power ? 0 : clamp((e.clientX - start.x) / 48, -1, 1);
+    if (power) activeFlight.power = clamp(start.power + dy, 0, 1);
+    else { touchAxes.turn = dx; touchAxes.look = dy; }
+    pad.firstElementChild.style.transform = `translate(calc(-50% + ${dx * 26}px),calc(-50% - ${dy * 32}px))`;
+  });
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) zone.addEventListener(type, e => {
+    if (touchOwners.get(id)?.id !== e.pointerId) return;
+    touchOwners.delete(id); zone.classList.remove('pressed');
+    if (!power) touchAxes.turn = touchAxes.look = 0;
+  });
+}
+
+const flightKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'KeyE', 'KeyQ']);
+document.addEventListener('keydown', event => {
+  if (!activeFlight) return;
+  if (event.code === 'Escape') {
+    finishFlight('cancelled');
+  } else if (flightKeys.has(event.code)) {
+    event.preventDefault();
+    heldFlightKeys.add(event.code);
+  }
+});
+document.addEventListener('keyup', event => heldFlightKeys.delete(event.code));
+document.addEventListener('visibilitychange', () => {
+  resetFlightInput();
+  if (!document.hidden) requestDraw();
+});
+window.addEventListener('blur', resetFlightInput);
+ui('endFlight').addEventListener('click', () => finishFlight('cancelled'));
+
+ui('plus').addEventListener('click', () => adjustZoom(1.2));
+ui('minus').addEventListener('click', () => adjustZoom(1 / 1.2));
+ui('reset').addEventListener('click', () => {
+  if (training) focusTraining();
+  else Object.assign(camera, defaults, {top: !renderer});
+  updateView();
+});
+ui('fleetToggle').addEventListener('click', () => setFleetOpen(ui('fleetPanel').hidden));
+function refreshSectors() {
+  if(training) return;
+  const options=map.objects.filter(o => !sortie(map,mission,o).error || o.kind==='command' && !missionGoals(map,mission).isolateLeft);
+  const selected=options.includes(selectedObject)?selectedObject:options[0];
+  const select=ui('sectorSelect');
+  select.replaceChildren(...options.map(o=>{
+    const option=document.createElement('option'); option.value=String(o.id); option.textContent=o.title; return option;
+  }));
+  if(!options.length) {
+    const option=document.createElement('option');
+    option.textContent=mission.victory?'Глава завершена':'Нет заданий · смените аппарат';
+    select.append(option);
+  }
+  if(selected) select.value=String(selected.id);
+  selectObject(selected);
+  previewFlight=createFlight(map, mission.gear, selected?undefined:trainingCourse(map,mission.gear),selected,selected&&sortie(map,mission,selected));
+  Object.assign(camera,{x:previewFlight.x,y:previewFlight.y+.7,z:previewFlight.z});
+  requestDraw();
+}
+ui('sectorSelect').addEventListener('change',()=>{
+  selectedObject=map.objects.find(o=>String(o.id)===ui('sectorSelect').value);
+  refreshSectors();
+});
+ui('briefToggle').addEventListener('click',()=>document.body.classList.toggle('briefing'));
+ui('startLesson').addEventListener('click', () => {
+  if (training) beginFlight(createFlight(map, trainingGear, trainingCourse(map, trainingGear)));
+});
+ui('startMission').addEventListener('click', () => {
+  if (activeFlight || passedLessons.size !== fleetButtons.length) return;
+  training = false;
+  previewFlight = createFlight(map, mission.gear, trainingCourse(map,mission.gear));
+  ui('chapter').textContent = 'Первая миссия';
+  ui('trainingIntro').hidden = ui('training').hidden = true;
+  ui('missionIntro').hidden = ui('mission').hidden = ui('missionSide').hidden = ui('pins').hidden = false;
+  ui('layout').removeAttribute('data-training');
+  ui('briefToggle').hidden = ui('sectorDock').hidden = false;
+  Object.assign(camera, defaults, {top: !renderer});
+  setFleetOpen(false);
+  renderMission('Выберите задание для вылета.');
+  refreshSectors();
+  redrawObjects();
+  updateView();
+  viewport.scrollIntoView({block: 'nearest'});
+  ui('fleetToggle').focus({preventScroll: true});
+});
+ui('advanceTurn').addEventListener('click', () => {
+  if (training || activeFlight || ui('advanceTurn').disabled) return;
+  refreshMission('Ход пропущен.', advanceMission(map, mission, 1), false);
+});
+ui('restartMission').addEventListener('click', () => {
+  if (training || activeFlight) return;
+  Object.assign(camera, defaults, {top: camera.top});
+  loadTerrain(map.seed);
+  refreshSectors();
+  ui('sectorSelect').focus({preventScroll: true});
+});
+ui('objectFilter').addEventListener('change', updateObjectFilter);
+ui('closeObject').addEventListener('click', () => {
+  const button = selectionButton;
+  selectObject(undefined);
+  button?.focus({preventScroll: true});
+});
+reducedMotion.addEventListener('change', requestDraw);
+setInterval(() => {
+  if (!training && !document.hidden && !reducedMotion.matches) requestDraw();
+}, 1000 / 12);
+scene.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  usePlan();
+});
+ui('mapControls').append(ui('training'),ui('mission'));
+ui('scale').textContent = mapSize;
+ui('miniCaption').textContent = `Север ↑ · ${mapSize}`;
+bindCameraInput();
+initRenderer();
+loadTerrain(initialSeed);
+ui('pins').hidden = true;
+focusTraining();
+renderTraining();
+updateView();
+new ResizeObserver(requestDraw).observe(viewport);
+</script>
+</body>
+</html>

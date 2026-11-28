@@ -1,0 +1,48 @@
+name: Island Flight APK
+on:
+  push:
+    branches: [island-flight-android]
+    paths: ['island-flight/**', '.github/workflows/island-flight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test, lint and assemble
+        working-directory: island-flight/android
+        run: gradle --no-daemon test lint assembleDebug assembleRelease
+      - name: Sign and verify
+        working-directory: island-flight/android
+        env:
+          STORE: ${{ secrets.KEYSTORE_B64 }}
+          PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY: ${{ secrets.CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          store="$RUNNER_TEMP/island.keystore"
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$store"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          alias_name="$(keytool -J-Duser.language=en -J-Duser.country=US -list -v -keystore "$store" -storepass:env PASS | awk '/^Alias name: /{a=substr($0,13)} /Entry type: PrivateKeyEntry/{print a}')"
+          [[ -n "$alias_name" && "$alias_name" != *$'\n'* ]]
+          "$bt/apksigner" sign --ks "$store" --ks-key-alias "$alias_name" --ks-pass env:PASS --key-pass env:KEY --out IslandFlight.apk build/outputs/apk/release/*-unsigned.apk
+          "$bt/apksigner" verify --verbose --print-certs IslandFlight.apk
+          "$bt/aapt" dump badging IslandFlight.apk | head -1
+          unzip -p IslandFlight.apk assets/index.html | cmp - ../index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IslandFlight
+          path: island-flight/android/IslandFlight.apk
+          if-no-files-found: error

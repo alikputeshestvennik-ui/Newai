@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+android {
+    namespace 'game.island.flight'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'game.island.flight'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    androidResources { noCompress 'jpg' }
+}
+def gameAssets = tasks.register('collectGameAssets', Sync) {
+    from('..') { include 'index.html', 'art/**' }
+    into layout.buildDirectory.dir('generated/gameAssets')
+}
+android.sourceSets.main.assets.srcDir(gameAssets.map { it.destinationDir })
+tasks.named('preBuild').configure { dependsOn gameAssets }
