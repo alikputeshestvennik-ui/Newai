@@ -730,7 +730,8 @@ function trainingCourse(map, gear) {
   const offsets = [[.12,-.10],[.27,-.23],[.37,-.40],[.32,-.62],[.47,-.81],[.70,-.78],[.86,-.60],[.99,-.42]];
   const gates = offsets.map(([dx,dz], i) => {
     const x = start.x + extent * dx, z = start.z + extent * dz * (1 + index * .07);
-    return {x, z, y: [25,35,43,40,54,37,36,30][i] + index};
+    return {x, z, y: Math.max([25,35,43,40,54,37,36,30][i] + index,
+      flightHeightAt(map, x, z) + gateTolerance + 3)};
   });
   return {start, gates};
 }
@@ -751,7 +752,7 @@ function createFlight(map, gear, course, object, operation) {
   const {x, z} = start;
   return {
     gear, isBoat, object, operation, course, checkpoint,
-    boatGates: !course && isBoat ? [.2,.4,.6].map(d=>({...waterPoint(map,aim.bearing-.8+d),y:1.4})) : [], gateIndex: 0, profile,
+    boatGates: !course && isBoat ? [.2,.4,.6].map(d=>({...waterPoint(map,aim.bearing-.8+d),y:1.4})) : [], gateIndex: 0, gateNeedsApproach: false, profile,
     x, z, y: isBoat ? 1.4 : flightHeightAt(map, x, z) + 2.2,
     vx: 0, vy: 0, vz: 0, started: false, fuel: profile.endurance, power: 0, lookPitch: 0,
     heading: Math.atan2(aim.x - x, z - aim.z), turnRate: 0, bank: 0, pitch: 0,
@@ -794,18 +795,41 @@ function updatePulse(f, dt) {
   if (!f.pulse) f.pulseDelay = 10 - Math.min(4, f.hazards);
 }
 
-function crossedTrainingGate(f, gate, previous) {
-  const start = f.course.gates[f.gateIndex - 1] ?? f.course.start;
-  const len = distance(gate, start);
-  const dx = (gate.x - start.x) / len, dz = (gate.z - start.z) / len;
-  const along = p => (p.x - gate.x) * dx + (p.z - gate.z) * dz;
-  const a = along(previous), b = along(f);
-  if (a === b || a * b > 0) return false;
-  const t = a / (a - b);
-  const lateral = -(mix(previous.x, f.x, t) - gate.x) * dz + (mix(previous.z, f.z, t) - gate.z) * dx;
-  if (f.isBoat) return Math.abs(lateral) <= gateRadius * .7 - 1;
-  const vertical = mix(previous.y, f.y, t) - gate.y;
-  return (lateral / gateRadius) ** 2 + (vertical / gateTolerance) ** 2 <= 1;
+function trainingLeg(flight, gate) {
+  const start = flight.course.gates[flight.gateIndex - 1] ?? flight.course.start;
+  const length = distance(gate, start);
+  const forwardX = (gate.x - start.x) / length, forwardZ = (gate.z - start.z) / length;
+  return {length, forwardX, forwardZ,
+    along: point => (point.x - gate.x) * forwardX + (point.z - gate.z) * forwardZ};
+}
+
+function trainingGuidance(flight, gate) {
+  if (!flight.gateNeedsApproach) return gate;
+  const leg = trainingLeg(flight, gate);
+  const setback = Math.min(42, leg.length * .8);
+  return {x: gate.x - leg.forwardX * setback, z: gate.z - leg.forwardZ * setback,
+    y: flight.isBoat ? flight.y : gate.y};
+}
+
+function approachTrainingGate(flight, gate) {
+  if (flight.gateNeedsApproach && distance(flight, trainingGuidance(flight, gate)) < 12) {
+    flight.gateNeedsApproach = false;
+  }
+}
+
+function crossedTrainingGate(flight, gate, previous) {
+  if (flight.gateNeedsApproach) return false;
+  const leg = trainingLeg(flight, gate);
+  const entry = leg.along(previous), exit = leg.along(flight);
+  if (entry >= 0 || exit < 0) return false;
+  const fraction = entry / (entry - exit);
+  const lateral = -(mix(previous.x, flight.x, fraction) - gate.x) * leg.forwardZ
+    + (mix(previous.z, flight.z, fraction) - gate.z) * leg.forwardX;
+  const vertical = mix(previous.y, flight.y, fraction) - gate.y;
+  const inside = flight.isBoat ? Math.abs(lateral) <= gateRadius * .7 - 1.7
+    : (lateral / (gateRadius - 1)) ** 2 + (vertical / (gateTolerance * (1 - 1 / gateRadius))) ** 2 <= 1;
+  flight.gateNeedsApproach = !inside;
+  return inside;
 }
 
 function stepFlight(flight, map, gate, input, dt) {
@@ -841,12 +865,16 @@ function stepFlight(flight, map, gate, input, dt) {
     return isBoat ? 'БЭК сел на мель.' : 'Столкновение с поверхностью.';
   }
   if (!flight.fuel) return 'Заряд закончился.';
-  const arrived = flight.course ? crossedTrainingGate(flight, gate, previous)
-    : distance(flight, gate) <= (isBoat ? 5 : 9) && Math.abs(flight.y - gate.y) <= gateTolerance;
+  if (flight.course) {
+    if (touchesSolid(map.scenery, flight)) return 'Столкновение с препятствием.';
+    approachTrainingGate(flight, gate);
+    return crossedTrainingGate(flight, gate, previous) ? 'arrived' : undefined;
+  }
+  const arrived = distance(flight, gate) <= (isBoat ? 5 : 9) && Math.abs(flight.y - gate.y) <= gateTolerance;
   if (arrived && flight.boatGates.length) {flight.boatGates.shift();return 'nextBuoy';}
   if (arrived) return 'arrived';
-  if (touchesSolid(map.scenery, flight) || (!flight.course &&
-      (touchesSolid(map.fixedSolids, flight) || touchesSolid(map.movingSolids, flight)))) return 'Столкновение с препятствием.';
+  if (touchesSolid(map.scenery, flight) || touchesSolid(map.fixedSolids, flight)
+      || touchesSolid(map.movingSolids, flight)) return 'Столкновение с препятствием.';
 }
 
 const water = rgb(0x3c9995);
@@ -1697,9 +1725,8 @@ function makeFlightGeometry(flight, gate, frame) {
 }
 
 function drawGate(mesh, flight, gate) {
-  const prev = flight.course.gates[flight.gateIndex - 1] ?? flight.course.start;
-  const len = distance(gate, prev) || 1;
-  const right = [(prev.z - gate.z) / len, 0, (gate.x - prev.x) / len];
+  const leg = trainingLeg(flight, gate);
+  const right = [-leg.forwardZ, 0, leg.forwardX];
   if (flight.isBoat) {
     for (const side of [-1, 1]) {
       const dx = right[0] * gateRadius * .7 * side;
@@ -2584,7 +2611,11 @@ function tickFlight(now, time) {
   if (now < (flight.nextReadout ?? 0)) return gate;
   flight.nextReadout = now + 105;
   const heightAboveSurface = flight.y - flightHeightAt(map, flight.x, flight.z) - 1.8;
-  ui('flightRange').textContent = `${Math.round(distance(flight, gate) * metersPerUnit)} м`;
+  const guide = flight.course ? trainingGuidance(flight, gate) : gate;
+  const rangeLabel = flight.gateNeedsApproach ? 'До точки захода' : flight.course
+    ? (flight.isBoat ? 'До буёв' : 'До кольца') : 'До створа';
+  if (ui('flightRangeLabel').textContent !== rangeLabel) ui('flightRangeLabel').textContent = rangeLabel;
+  ui('flightRange').textContent = `${Math.round(distance(flight, guide) * metersPerUnit)} м`;
   ui('flightHeight').textContent = `${Math.round(Math.max(0, heightAboveSurface) * metersPerUnit)} м`;
   const powerReadout = Math.round(100*flight.power)+'%';
   if(ui('flightSpeed').textContent!==powerReadout) {
@@ -2599,6 +2630,8 @@ function tickFlight(now, time) {
   let hint;
   if (flight.noticeTime > 0) {
     hint = flight.notice;
+  } else if (flight.gateNeedsApproach) {
+    hint = 'Створ пропущен. Вернитесь к янтарной метке для нового захода.';
   } else if (!flight.course && (flight.started || flight.isBoat)) {
     hint = flight.isBoat ? 'Следуйте к следующему створу.' : flight.y > gate.y + gateTolerance
       ? 'Метка ниже. Снизьтесь.' : flight.y < gate.y - gateTolerance ? 'Метка выше. Наберите высоту.' : 'Следуйте к метке.';
@@ -2614,7 +2647,7 @@ function tickFlight(now, time) {
   } else {
     hint = 'Летите к кольцу на этой высоте.';
   }
-  ui('flightHint').toggleAttribute('data-alert', flight.noticeTime > 0);
+  ui('flightHint').toggleAttribute('data-alert', flight.noticeTime > 0 || flight.gateNeedsApproach);
   if (flight.course) hint = `${flight.gateIndex + 1}/${flight.course.gates.length} · ${flight.isBoat ? 'Створ' : lessonNames[flight.gateIndex]} · ${hint}`;
   if (ui('flightHint').textContent !== hint) ui('flightHint').textContent = hint;
   return gate;
@@ -2646,14 +2679,15 @@ function drawFlightOverlay(frame, gate, width, height, ratio) {
   ctx.moveTo(cx, cy + 5); ctx.lineTo(cx, cy + 10);
   ctx.stroke();
   if (!flight.ending) {
-    const dot = axis => (gate.x - camera.x) * axis[0] + (gate.y - camera.y) * axis[1] + (gate.z - camera.z) * axis[2];
+    const guide = flight.course ? trainingGuidance(flight, gate) : gate;
+    const dot = axis => (guide.x - camera.x) * axis[0] + (guide.y - camera.y) * axis[1] + (guide.z - camera.z) * axis[2];
     const depth = -dot(frame.toward);
     const dx = dot(frame.right), dy = dot(frame.up);
     const px = cx + dx * cx / (frame.horizontal * Math.max(depth, .22));
     const py = cy - dy * cy / (frame.vertical * Math.max(depth, .22));
     const visible = depth > .22 && px > 22 && px < w - 22 && py > 26 && py < h - 26;
-    const color = flight.isBoat ? '#a1f6ff' : '#e1ff8e';
-    if (visible && !flight.course) {
+    const color = flight.gateNeedsApproach ? '#ffc477' : flight.isBoat ? '#a1f6ff' : '#e1ff8e';
+    if (visible && (!flight.course || flight.gateNeedsApproach)) {
       ctx.strokeStyle = color;
       ctx.translate(px, py);
       ctx.rotate(pi / 4);
@@ -2857,12 +2891,30 @@ function bindCameraInput() {
   });
 }
 
+function flightStick(dx, dy) {
+  const distance = Math.hypot(dx, dy);
+  if (distance <= 5) return {turn: 0, look: 0};
+  const scale = Math.min(1, (distance - 5) / 43) / distance;
+  return {turn: dx * scale, look: dy * scale};
+}
+
+function stepThrottle(power, dy) {
+  return clamp(power + dy / 75, 0, 1);
+}
+
+function placeStick(pad, across, up) {
+  pad.firstElementChild.style.transform = `translate(calc(-50% + ${across}px),calc(-50% - ${up}px))`;
+}
+
 function applyTouch(e, start) {
-  const dy = clamp((start.y - e.clientY) / (start.powerSide ? 75 : 48), -1, 1);
-  const dx = start.powerSide ? 0 : clamp((e.clientX - start.x) / 48, -1, 1);
-  if (start.powerSide) activeFlight.power = clamp(start.power + dy, 0, 1);
-  else {touchAxes.turn = dx; touchAxes.look = dy;}
-  start.pad.firstElementChild.style.transform = `translate(calc(-50% + ${dx*26}px),calc(-50% - ${dy*32}px))`;
+  const up = start.y - e.clientY;
+  if (start.powerSide) {
+    activeFlight.power = stepThrottle(start.power, up);
+    placeStick(start.pad, 0, (2 * activeFlight.power - 1) * 33);
+  } else {
+    Object.assign(touchAxes, flightStick(e.clientX - start.x, up));
+    placeStick(start.pad, touchAxes.turn * 30, touchAxes.look * 30);
+  }
 }
 viewport.addEventListener('pointerdown', e => {
   if (!activeFlight || activeFlight.ending || e.target.closest('button')) return;
@@ -2874,9 +2926,10 @@ viewport.addEventListener('pointerdown', e => {
   viewport.setPointerCapture(e.pointerId);
   touchOwners.set(e.pointerId,{x:e.clientX,y:e.clientY,power:activeFlight.power,powerSide,pad,zone});
   const bounds=zone.getBoundingClientRect();
-  pad.style.left=(e.clientX-bounds.left)+'px';
-  pad.style.top=(e.clientY-bounds.top)+'px';
-  pad.firstElementChild.style.transform='translate(-50%, -50%)';
+  const marginX = powerSide ? 15 : 44;
+  pad.style.left = `${clamp(e.clientX - bounds.left, marginX, bounds.width - marginX)}px`;
+  pad.style.top = `${clamp(e.clientY - bounds.top, 47, bounds.height - 47)}px`;
+  placeStick(pad, 0, powerSide ? (2 * activeFlight.power - 1) * 33 : 0);
   zone.classList.add('pressed');
 });
 viewport.addEventListener('pointermove',e=>{

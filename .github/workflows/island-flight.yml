@@ -16,6 +16,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Test flight controls and training routes
+        working-directory: island-flight/android
+        run: node --test checks/flight.test.cjs
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
