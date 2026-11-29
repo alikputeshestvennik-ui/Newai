@@ -14,7 +14,7 @@ ${script.slice(script.indexOf('function flightStick'), script.indexOf('function 
 ({createMap, trainingCourse, createFlight, currentGate, stepFlight, crossedTrainingGate, trainingGuidance,
   approachTrainingGate, gateRadius, gateTolerance, lessonNames, fleet, flightStick, stepThrottle,
   createMission, setupDefenseFields, updateDefenseFields, aimedContact, scanContact, canMarkScoutContact, markScoutContact, markedFlightContacts,
-  siteContact, objectPosition, resolveSortie, strikeRestriction, addSolid, makeMissionGeometry, cockpitFrame,
+  siteContact, objectPosition, resolveSortie, strikeRestriction, addSolid, makeGeometry, makeMissionGeometry, cockpitFrame,
   scoutZoomLevels, flightCeiling})`, {
   reducedMotion: {matches: false},
   document: {querySelector() { return null; }}
@@ -263,6 +263,57 @@ test('each attack craft registers a hit only on physical contact with the world 
     if (kind === 'command') assert.equal(mission.victory, 'clear');
     else assert.ok(object.health <= 1);
   }
+});
+
+test('an FPV can hit the moving jammer on the default map without colliding with a tree in its patrol area', () => {
+  const map = game.createMap(48721);
+  const mission = game.createMission(map);
+  const jammer = map.objects.find(object => object.kind === 'jammer');
+  const position = game.objectPosition(jammer, 0);
+  const target = game.siteContact(map, jammer, position);
+  game.makeGeometry(map);
+  map.movingSolids = new Map();
+  const flight = game.createFlight(map, 'fpv');
+  Object.assign(flight, {x: target.x + 3, y: target.y + 1.25, z: target.z, heading: -Math.PI / 2,
+    power: 1, started: true, launchY: null});
+
+  let result;
+  for (let i = 0; i < 75 && !result; i++) {
+    if (i % 5 === 0) game.makeMissionGeometry(map, [jammer], i / 60, map.movingSolids);
+    result = game.stepFlight(flight, map, undefined, neutral, 1 / 60);
+  }
+  assert.equal(result, 'impact');
+  assert.equal(flight.impact, jammer);
+  assert.equal(game.resolveSortie(map, mission, jammer).result, 'Цель выведена из строя.');
+});
+
+test('the moving ship registers a strike on the tapered bow and a pass beyond it misses', () => {
+  const ship = {kind: 'ship', x: 0, z: -50, variant: 1, motion: {radius: 4, phase: 0, period: 32}};
+  const {landType} = game.createMap(48721);
+  const map = {landType, ground: () => -12, objects: [ship], bridges: [{bearing: 0}], movingSolids: new Map()};
+  const mission = game.createMission(map);
+  mission.gear = 'boat';
+  const time = 8;
+  const position = game.objectPosition(ship, time);
+  game.makeMissionGeometry(map, map.objects, time, map.movingSolids);
+
+  const crossBow = offset => {
+    const flight = game.createFlight(map, 'boat');
+    Object.assign(flight, {x: position.x - offset, z: position.z + .6, heading: 0,
+      speed: flight.profile.speed, vz: -flight.profile.speed, power: 1, started: true});
+    let result;
+    for (let i = 0; i < 9 && !result; i++) {
+      result = game.stepFlight(flight, map, undefined, neutral, 1 / 60);
+    }
+    return {flight, result};
+  };
+
+  assert.equal(crossBow(4).result, undefined);
+  const {flight, result} = crossBow(3.5);
+  assert.equal(result, 'impact');
+  assert.equal(flight.impact, ship);
+  assert.equal(game.resolveSortie(map, mission, ship).result, 'Цель повреждена.');
+  assert.equal(ship.health, 1);
 });
 
 test('craft respond differently at equal throttle and the jet carries momentum after cutting power', () => {

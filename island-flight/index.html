@@ -516,7 +516,9 @@ function addMissionObjects(map, rotate) {
     const across = Math.abs(-dx * Math.sin(site.bearing) + dz * Math.cos(site.bearing)) - site.halfZ;
     return Math.max(along, across);
   }
-  map.occupied = (x, z, padding) => pads.some(site => padDistance(site, x, z) < padding);
+  const landPatrols = objects.filter(object => object.motion && object.kind !== 'ship');
+  map.occupied = (x, z, padding) => pads.some(site => padDistance(site, x, z) < padding)
+    || landPatrols.some(site => isNear(site, x, z, site.motion.radius + 3 + padding));
   const schoolPad={x:-extent+68,z:extent-65};
   const schoolLevel=ground(schoolPad.x,schoolPad.z);
   map.ground = (x, z) => {
@@ -1083,13 +1085,16 @@ const bridgeConcrete = rgb(0xe3d2a1);
 const bridgeSteel = rgb(0xe7a164);
 const darkSteel = rgb(0x465550);
 
-function addSolid(index, x, y, z, width, height, depth, angle, object, slope = 0) {
+const collisionMargin = .22;
+
+function addSolid(index, x, y, z, width, height, depth, angle, object, slope = 0, taper = 0) {
   if (!index || height <= .28) return;
   const cos = Math.cos(angle), sin = Math.sin(angle);
-  const halfX = width / 2 + .22, halfZ = depth / 2 + .22;
+  const halfX = width / 2 + collisionMargin, halfZ = depth / 2 + collisionMargin;
   const dx = Math.abs(cos) * halfX + Math.abs(sin) * halfZ;
   const dz = Math.abs(sin) * halfX + Math.abs(cos) * halfZ;
-  const box = {x, z, bottom: y - .22, top: y + height + .22, halfX, halfZ, cos, sin, object, slope};
+  const box = {x, z, bottom: y - collisionMargin, top: y + height + collisionMargin,
+    halfX, halfZ, cos, sin, object, slope, taper};
   for (let i = Math.floor((x - dx) / 16); i <= Math.floor((x + dx) / 16); i++) {
     for (let j = Math.floor((z - dz) / 16); j <= Math.floor((z + dz) / 16); j++) {
       const key = i + ',' + j;
@@ -1106,7 +1111,12 @@ function solidAt(index, f, except) {
     const dx = f.x - b.x, dz = f.z - b.z;
     const along = dx * b.cos + dz * b.sin;
     const y = f.y - along * b.slope;
-    return y >= b.bottom && y <= b.top && Math.abs(along) <= b.halfX && Math.abs(dz * b.cos - dx * b.sin) <= b.halfZ;
+    if (y < b.bottom || y > b.top || Math.abs(along) > b.halfX) return false;
+    const across = dz * b.cos - dx * b.sin;
+    const halfDepth = b.taper
+      ? Math.max(collisionMargin, b.halfZ - b.taper * Math.max(0, along + b.halfX - collisionMargin))
+      : b.halfZ;
+    return Math.abs(across) <= halfDepth;
   });
 }
 
@@ -1137,6 +1147,19 @@ function meshBuilder(solids) {
       const j = (i + 1) % 4;
       quad(corners[i], corners[j], top[j], top[i], color, facade ?? cladding);
     }
+  }
+  function taperedPrism(x, y, z, length, height, depth, bearing, color, topColor) {
+    const cos = Math.cos(bearing), sin = Math.sin(bearing);
+    const point = (along, up, across) => [
+      x + along * cos - across * sin, y + up, z + along * sin + across * cos
+    ];
+    const left = point(0, 0, depth / 2), right = point(0, 0, -depth / 2), tip = point(length, 0, 0);
+    const top = ([x, y, z]) => [x, y + height, z];
+    triangle(top(left), top(tip), top(right), topColor);
+    quad(left, tip, top(tip), top(left), color);
+    quad(tip, right, top(right), top(tip), color);
+    addSolid(solids, x + cos * length / 2, y, z + sin * length / 2,
+      length, height, depth, bearing, object, 0, depth / (2 * length));
   }
   function cylinder(x, y, z, radius, topRadius, height, color, topColor = color) {
     const width = Math.max(radius, topRadius) * 1.65;
@@ -1189,7 +1212,7 @@ function meshBuilder(solids) {
       quad(bottom[i], bottom[j], top[j], top[i], color);
     }
   }
-  return {triangle, quad, prism, cylinder, crown, ribbon, beam, setObject: owner => {object = owner;},
+  return {triangle, quad, prism, taperedPrism, cylinder, crown, ribbon, beam, setObject: owner => {object = owner;},
     finish: () => new Float32Array(vertices)};
 }
 
@@ -1717,13 +1740,10 @@ function drawMissionObject(mesh, map, object, position) {
       const deck = isInactive(object) ? .26 : .6;
       const bottom = -.16;
       const deckColor = damaged ? siteDark : sitePale;
-      const front = length / 2, bow = front + .95;
+      const front = length / 2;
       prism(x, bottom, z, length, deck - bottom, 1.65, hull, bearing, deckColor);
-      mesh.triangle(at(front, deck, .82), at(bow, deck), at(front, deck, -.82), deckColor);
-      mesh.quad(at(front, bottom, .82), at(bow, bottom), at(bow, deck), at(front, deck, .82), hull);
-      mesh.quad(at(bow, bottom), at(front, bottom, -.82), at(front, deck, -.82), at(bow, deck), hull);
-      const [bowX, , bowZ] = at(front + .24, 0);
-      prism(bowX, bottom, bowZ, .48, deck - bottom, .67, hull, bearing, deckColor);
+      const [bowX, , bowZ] = at(front, bottom);
+      mesh.taperedPrism(bowX, bottom, bowZ, .95, deck - bottom, 1.65, bearing, hull, deckColor);
       const [px, , pz] = at(-.34, 0);
       prism(px, deck, pz, 2, damaged ? .71 : .84, 1.13, damaged ? ash : sitePale, bearing, siteDark);
       if (damaged) beam(at(-.34, deck + .65), at(-1.68, deck + .76, .67), .17, .17, siteDark);
