@@ -14,7 +14,9 @@ def adb(*args):
 def find(text, timeout=75, resource_id=None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        adb('shell', 'uiautomator', 'dump', '/sdcard/island-view.xml')
+        if b'dumped to:' not in adb('shell', 'uiautomator', 'dump', '/sdcard/island-view.xml'):
+            time.sleep(.5)
+            continue
         try:
             tree = ET.fromstring(adb('exec-out', 'cat', '/sdcard/island-view.xml'))
         except ET.ParseError:
