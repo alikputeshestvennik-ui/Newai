@@ -517,8 +517,10 @@ function addMissionObjects(map, rotate) {
     return Math.max(along, across);
   }
   const landPatrols = objects.filter(object => object.motion && object.kind !== 'ship');
+  const reserveAreas = map.reserveSites.flat().flatMap(({island, mainland}) => [island, mainland]);
   map.occupied = (x, z, padding) => pads.some(site => padDistance(site, x, z) < padding)
-    || landPatrols.some(site => isNear(site, x, z, site.motion.radius + 3 + padding));
+    || landPatrols.some(site => isNear(site, x, z, site.motion.radius + 3 + padding))
+    || reserveAreas.some(site => isNear(site, x, z, 6 + padding));
   const schoolPad={x:-extent+68,z:extent-65};
   const schoolLevel=ground(schoolPad.x,schoolPad.z);
   map.ground = (x, z) => {
@@ -565,11 +567,11 @@ const targetRules = {
   camp: {gear: 'jet', health: 2, role: 'garrison'},
   airfield: {gear: 'jet', health: 2, role: 'garrison'},
   harbor: {gear: 'jet', health: 2, role: 'garrison'},
-  defense: {gear: 'fpv', health: 1, role: 'garrison'},
+  defense: {gear: 'fpv', airStrike: true, health: 1, role: 'garrison'},
   jammer: {gear: 'fpv', health: 1, role: 'garrison'},
   gun: {gear: 'fpv', health: 1, role: 'garrison'},
   ship: {gear: 'boat', health: 2, role: 'garrison'},
-  reserve: {gear: 'jet', health: 2, role: 'reinforcement'},
+  reserve: {gear: 'jet', airStrike: true, health: 1, role: 'reinforcement'},
   command: {gear: 'jet', role: 'command'}
 };
 const waves = [6, 5, 5];
@@ -628,9 +630,8 @@ function shorePressure(map) {
 function strikeRestriction(map, mission, object, gear) {
   if (mission.victory || isInactive(object)) return {error: 'Цель недоступна.'};
   const rule = targetRules[object.kind];
-  if (gear === 'slow' && object.kind === 'defense') {
-    if (object.suppressedUntil > mission.turn) return {error: 'ПВО уже отвлечена.'};
-  } else if (gear !== rule.gear) {
+  const airStrike = rule.airStrike && ['fpv', 'slow', 'jet'].includes(gear);
+  if (gear !== rule.gear && !airStrike) {
     return {error: `Для этой цели нужен ${fleet[rule.gear].name}.`};
   }
   if (object.kind === 'command' && missionGoals(map, mission).fullLeft) {
@@ -683,9 +684,6 @@ function resolveSortie(map, mission, object) {
     mission.refineryUntil = mission.turn + 1 + refineryPause;
     result = `НПЗ остановлен на ${refineryPause} хода.`;
     if (budgetLoss) result += ` Бюджет противника −${budgetLoss}.`;
-  } else if (gear === 'slow' && object.kind === 'defense') {
-    object.suppressedUntil = mission.turn + 4;
-    result = 'ПВО отвлечена на три хода.';
   } else if (object.kind === 'command') {
     object.state = 'destroyed';
     mission.victory = 'clear';
@@ -1061,7 +1059,7 @@ function stepFlight(flight, map, gate, input, dt) {
       }
     }
     const surface = map.ground(point.x, point.z);
-    if (isBoat ? surface >= 0 : point.y <= Math.max(0, surface) + 1.8) {
+    if (isBoat ? surface >= 0 : point.y <= Math.max(0, surface) + collisionMargin) {
       return isBoat ? 'БЭК сел на мель.' : 'Столкновение с поверхностью.';
     }
     if (touchesSolid(map.scenery, point)) return 'Столкновение с препятствием.';
@@ -2753,7 +2751,11 @@ function renderObjectCard(focusAction = false) {
   if (object.marked && defenseFields[object.kind] && !isInactive(object) && !(object.suppressedUntil > mission.turn)) {
     detail += ' Контур на карте показан по последней метке.';
   }
-  if (!isInactive(object) && object.kind !== 'command') detail += ` Аппарат для удара — ${fleet[targetRules[object.kind].gear].name}.`;
+  if (!isInactive(object) && object.kind !== 'command') {
+    const rule = targetRules[object.kind];
+    detail += rule.airStrike ? ' Достаточно одного прямого попадания воздушного дрона.'
+      : ` Аппарат для удара — ${fleet[rule.gear].name}.`;
+  }
   ui('objectStatus').textContent = detail.trim();
   const {x, z} = object.lastKnown ?? object;
   ui('objectPosition').textContent = `Восток ${Math.round(x * metersPerUnit)} м · Север ${Math.round(-z * metersPerUnit)} м`;
@@ -3074,7 +3076,7 @@ function tickFlight(now, time) {
   if (flight.isScout) ui('markContact').disabled = !canMarkScoutContact(flight, contact);
   if (now < (flight.nextReadout ?? 0)) return gate;
   flight.nextReadout = now + 105;
-  const heightAboveSurface = flight.y - flightHeightAt(map, flight.x, flight.z) - 1.8;
+  const heightAboveSurface = flight.y - flightHeightAt(map, flight.x, flight.z);
   const guide = gate ? trainingGuidance(flight, gate) : contact?.point;
   const rangeLabel = flight.gateNeedsApproach ? 'До точки захода' : gate
     ? (flight.isBoat ? 'До буёв' : 'До кольца') : 'До объекта';

@@ -13,7 +13,7 @@ const game = vm.runInNewContext(`${script.slice(0, script.indexOf('const default
 ${script.slice(script.indexOf('function flightStick'), script.indexOf('function placeStick'))}
 ({createMap, trainingCourse, createFlight, currentGate, stepFlight, crossedTrainingGate, trainingGuidance,
   approachTrainingGate, gateRadius, gateTolerance, lessonNames, fleet, flightStick, stepThrottle,
-  createMission, setupDefenseFields, updateDefenseFields, aimedContact, scanContact, canMarkScoutContact, markScoutContact, markedFlightContacts,
+  createMission, advanceMission, missionGoals, setupDefenseFields, updateDefenseFields, aimedContact, scanContact, canMarkScoutContact, markScoutContact, markedFlightContacts,
   siteContact, objectPosition, resolveSortie, strikeRestriction, addSolid, makeGeometry, makeMissionGeometry, cockpitFrame,
   scoutZoomLevels, flightCeiling})`, {
   reducedMotion: {matches: false},
@@ -285,6 +285,68 @@ test('an FPV can hit the moving jammer on the default map without colliding with
   assert.equal(result, 'impact');
   assert.equal(flight.impact, jammer);
   assert.equal(game.resolveSortie(map, mission, jammer).result, 'Цель выведена из строя.');
+});
+
+test('a low pass hits the visible hull of a ground vehicle before it hits the surface', () => {
+  for (const [kind, gear] of [['defense', 'fpv'], ['reserve', 'jet']]) {
+    const object = {kind, x: 0, z: -50, bearing: 0};
+    const map = {ground: () => 4, objects: [object], bridges: [{bearing: 0}], movingSolids: new Map()};
+    game.createMission(map);
+    game.makeMissionGeometry(map, map.objects, 0, map.movingSolids);
+    const fly = (x, y) => {
+      const flight = game.createFlight(map, gear);
+      Object.assign(flight, {x, y, z: -47, heading: 0, started: true, launchY: null,
+        power: 1, speed: flight.profile.speed, vz: -flight.profile.speed});
+      let result;
+      for (let i = 0; i < 24 && !result; i++) result = game.stepFlight(flight, map, undefined, neutral, 1 / 60);
+      return {result, flight};
+    };
+    const {result, flight} = fly(0, 4.72);
+    assert.equal(result, 'impact', `${kind}: hull`);
+    assert.equal(flight.impact, object);
+    assert.equal(fly(4, 4.72).result, undefined, `${kind}: miss`);
+    assert.equal(fly(0, 4.12).result, 'Столкновение с поверхностью.', `${kind}: ground`);
+  }
+});
+
+test('a direct hit destroys moving air defense and campaign reinforcements in one sortie', () => {
+  const terrain = game.createMap(48721);
+  game.makeGeometry(terrain);
+  for (const kind of ['defense', 'reserve']) {
+    for (const gear of ['fpv', 'slow', 'jet']) {
+      const map = game.createMap(48721);
+      map.scenery = terrain.scenery;
+      const mission = game.createMission(map);
+      mission.gear = gear;
+      game.advanceMission(map, mission, 6);
+      const object = map.objects.find(object => object.kind === kind);
+      const fixed = map.objects.filter(object => !object.motion);
+      const moving = map.objects.filter(object => object.motion);
+      map.fixedSolids = new Map();
+      map.movingSolids = new Map();
+      game.makeMissionGeometry(map, fixed, 0, map.fixedSolids);
+      const goalsBefore = game.missionGoals(map, mission).fullLeft;
+      const {x, y, z} = game.siteContact(map, object, game.objectPosition(object, 0));
+      const flight = game.createFlight(map, gear);
+      Object.assign(flight, {x: x + 3, y, z, heading: -Math.PI / 2, started: true, launchY: null,
+        power: 1, speed: flight.profile.speed, vx: -flight.profile.speed});
+      let result;
+      for (let i = 0; i < 45 && !result; i++) {
+        if (i % 5 === 0) game.makeMissionGeometry(map, moving, i / 60, map.movingSolids);
+        result = game.stepFlight(flight, map, undefined, neutral, 1 / 60);
+      }
+      const scenario = `${kind}/${gear}`;
+      assert.equal(result, 'impact', scenario);
+      assert.equal(flight.impact, object, scenario);
+      assert.equal(game.strikeRestriction(map, mission, flight.impact, gear).error, undefined, scenario);
+      assert.equal(game.resolveSortie(map, mission, flight.impact).result, 'Цель выведена из строя.', scenario);
+      assert.equal(object.health, 0, scenario);
+      assert.equal(object.marked, undefined, scenario);
+      assert.equal(game.missionGoals(map, mission).fullLeft, goalsBefore - 1, scenario);
+      game.setupDefenseFields(flight, map, mission);
+      assert.ok(!flight.defenses.some(field => field.object === object), scenario);
+    }
+  }
 });
 
 test('the moving ship registers a strike on the tapered bow and a pass beyond it misses', () => {
