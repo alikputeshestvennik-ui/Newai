@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 def adb(*args):
     return subprocess.check_output(['adb', *args])
 
-def find(text, timeout=75):
+def find(text, timeout=75, resource_id=None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         adb('shell', 'uiautomator', 'dump', '/sdcard/island-view.xml')
@@ -22,14 +22,15 @@ def find(text, timeout=75):
             continue
         for node in tree.iter('node'):
             label = node.get('text', '') + ' ' + node.get('content-desc', '')
-            if text in label and node.get('enabled') != 'false':
+            matches_id = resource_id is None or node.get('resource-id') == resource_id
+            if matches_id and text in label and node.get('enabled') != 'false':
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
                 return str((x1+x2)//2), str((y1+y2)//2)
         time.sleep(.5)
     raise AssertionError(f'Android did not expose control {text!r}')
 
-def tap(text):
-    adb('shell', 'input', 'tap', *find(text))
+def tap(text, resource_id=None):
+    adb('shell', 'input', 'tap', *find(text, resource_id=resource_id))
 
 def screenshot(name):
     pathlib.Path(name + '.png').write_bytes(adb('exec-out', 'screencap', '-p'))
@@ -109,6 +110,6 @@ find('Приблизить камеру')
 screenshot('recovery-scout')
 adb('shell', 'input', 'tap', str(w-70), '45')
 tap('Задание')
-tap('Островной район')
-find('Мосты')
+tap('Островной район', 'classicMode')
+find('Мосты', resource_id='supportDetail')
 screenshot('classic-brief')
