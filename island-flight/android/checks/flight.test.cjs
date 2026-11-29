@@ -13,7 +13,7 @@ const game = vm.runInNewContext(`${script.slice(0, script.indexOf('const default
 ${script.slice(script.indexOf('function flightStick'), script.indexOf('function placeStick'))}
 ({createMap, trainingCourse, createFlight, currentGate, stepFlight, crossedTrainingGate, trainingGuidance,
   approachTrainingGate, gateRadius, gateTolerance, lessonNames, fleet, flightStick, stepThrottle,
-  createMission, missionSortie, aimedContact, scanContact, canMarkScoutContact, markScoutContact, markedFlightContacts,
+  createMission, setupDefenseFields, updateDefenseFields, aimedContact, scanContact, canMarkScoutContact, markScoutContact, markedFlightContacts,
   siteContact, objectPosition, resolveSortie, strikeRestriction, addSolid, makeMissionGeometry, cockpitFrame,
   scoutZoomLevels, flightCeiling})`, {
   reducedMotion: {matches: false},
@@ -259,8 +259,66 @@ test('each attack craft registers a hit only on physical contact with the world 
     assert.equal(flight.impact, object);
     assert.equal(unmarked, undefined);
     assert.equal(game.strikeRestriction(map, mission, object, gear).error, undefined);
-    game.resolveSortie(map, mission, flight.impact, game.missionSortie(map, mission));
+    game.resolveSortie(map, mission, flight.impact);
     if (kind === 'command') assert.equal(mission.victory, 'clear');
     else assert.ok(object.health <= 1);
   }
+});
+
+test('craft respond differently at equal throttle and the jet carries momentum after cutting power', () => {
+  const map = game.createMap(48721);
+  const create = gear => Object.assign(game.createFlight(map, gear), {
+    x: 0, z: 20, y: 60, started: true, launchY: null, heading: 0, power: 1
+  });
+  const craft = ['fpv', 'slow', 'jet'].map(create);
+  for (let i = 0; i < 60; i++) {
+    for (const flight of craft) game.stepFlight(flight, map, undefined, {...neutral, turn: .25}, 1 / 60);
+  }
+  const [fpv, slow, jet] = craft;
+  assert.ok(fpv.heading > slow.heading && slow.heading > jet.heading);
+  for (const flight of craft) flight.power = 0;
+  const fps = fpv.speed, jets = jet.speed;
+  for (let i = 0; i < 60; i++) {
+    for (const flight of craft) game.stepFlight(flight, map, undefined, neutral, 1 / 60);
+  }
+  assert.ok(fpv.speed < fps * .1);
+  assert.ok(jet.speed > jets * .3);
+});
+
+test('jammer buildup and detection are local and each emplacement keeps its own state', () => {
+  const objects = [
+    {kind: 'jammer', x: 0, z: 0, variant: 0},
+    {kind: 'defense', x: 45, z: 0, variant: 0},
+    {kind: 'defense', x: 140, z: 0, variant: 0},
+    {kind: 'defense', x: 0, z: 0, variant: 2, suppressedUntil: 5},
+    {kind: 'gun', x: 0, z: 0}
+  ];
+  const map = {ground: () => 0, objects, bridges: [{bearing: 0}]};
+  const mission = game.createMission(map);
+  const flight = game.createFlight(map, 'fpv');
+  game.setupDefenseFields(flight, map, mission);
+  assert.deepEqual(Array.from(flight.defenses, field => field.object), objects.slice(0, 3));
+  Object.assign(flight, {x: 0, y: 12, z: 0, started: true});
+  const update = frames => {
+    for (let i = 0; i < frames; i++) game.updateDefenseFields(flight, map, 1 / 60, 0);
+  };
+  update(48);
+  assert.ok(flight.interference > .25);
+  assert.ok(flight.detection > 0);
+  assert.equal(flight.pulse, null);
+  assert.equal(flight.defenses[2].lock, 0);
+  update(120);
+  assert.equal(flight.pulse.emitter.x, 45);
+  assert.ok(flight.defenses[1].cooldown > 0);
+  flight.x = 380;
+  update(180);
+  assert.equal(flight.detection, 0);
+  assert.ok(flight.interference < .001);
+  objects[0].health = 0;
+  flight.x = 0;
+  update(60);
+  assert.ok(flight.interference < .001);
+  const scout = game.createFlight(map, 'scout');
+  game.setupDefenseFields(scout, map, mission);
+  assert.equal(scout.defenses.length, 0);
 });

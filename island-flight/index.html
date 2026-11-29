@@ -178,6 +178,7 @@ body.briefing .mission{display:block}
             <div id="flightSpeedMetric"><dt>Мощность</dt><dd id="flightSpeed"></dd></div>
           </dl>
           <p class="flight-hull" id="flightHull"></p>
+          <p class="flight-instruction" id="flightDefense" data-alert hidden></p>
           <label class="flight-fuel">Заряд <progress id="flightPower" max="100"></progress><span id="flightPowerText"></span></label>
           <p class="flight-instruction" id="flightHint" role="status"></p>
           <p class="flight-instruction" id="flightKeys">WASD / стрелки · E вверх, Q вниз</p>
@@ -354,7 +355,7 @@ function createMap(seed) {
     const maxDefense = arch ? 5 : 3;
     return {a, b, center, bearing, deck, arch, inner, outer, maxDefense, defense: maxDefense};
   });
-  const map = {seed, phase, cities, lakes, forests, bridges, ground, landType, random};
+  const map = {seed, phase, cities, lakes, forests, bridges, ground, landType};
   addMissionObjects(map, rotate);
   return map;
 }
@@ -547,11 +548,11 @@ function objectPosition(object, time) {
 }
 
 const fleet = {
-  fpv: {name: 'FPV', purpose: 'ПВО, РЭБ и береговые расчёты.'},
+  fpv: {name: 'FPV', purpose: 'Быстро разворачивается и тормозит. Подходит для небольших подвижных целей.'},
   scout: {name: 'Разведчик', purpose: 'Летит на автопилоте. Наводите камеру, приближайте изображение и ставьте метки для следующих вылетов.'},
-  slow: {name: 'Ударный', purpose: 'Инфраструктура и временное отвлечение ПВО.'},
-  jet: {name: 'Реактивный', purpose: 'Военные цели и арочный мост.'},
-  boat: {name: 'БЭК', purpose: 'Найдите корабль в проливе и направьте катер прямо в его корпус. Метки разведчика показывают место наблюдения.'}
+  slow: {name: 'Ударный', purpose: 'Дольше держится в воздухе. Плавно меняет курс. Подходит для крупных сооружений.'},
+  jet: {name: 'Реактивный', purpose: 'Быстрее всех пересекает карту. Долго тормозит, на полном ходу требует больше места для разворота.'},
+  boat: {name: 'БЭК', purpose: 'Ищет корабли в проливе. На малом ходу разворачивается медленнее. Метки показывают место последнего наблюдения.'}
 };
 const targetRules = {
   energy: {gear: 'slow', health: 1, role: 'power'},
@@ -636,11 +637,6 @@ function strikeRestriction(map, mission, object, gear) {
   return {};
 }
 
-function missionSortie(map, mission) {
-  const pressure = mission.gear === 'boat' ? shorePressure(map) : launchPressure(map, mission);
-  return {turns: 1 + Number(pressure > 0 && !['fpv', 'scout'].includes(mission.gear))};
-}
-
 function advanceMission(map, mission, turns) {
   const events = [];
   for (let i = 0; i < turns && !mission.victory; i++) {
@@ -674,10 +670,8 @@ function advanceMission(map, mission, turns) {
   return events;
 }
 
-function resolveSortie(map, mission, object, operation) {
+function resolveSortie(map, mission, object) {
   const {gear} = mission;
-  const {turns} = operation;
-  const launchEvents = advanceMission(map, mission, turns - 1);
   let result;
   object.discovered = true;
   if (object.kind === 'refinery') {
@@ -688,7 +682,7 @@ function resolveSortie(map, mission, object, operation) {
     result = `НПЗ остановлен на ${refineryPause} хода.`;
     if (budgetLoss) result += ` Бюджет противника −${budgetLoss}.`;
   } else if (gear === 'slow' && object.kind === 'defense') {
-    object.suppressedUntil = mission.turn + 5;
+    object.suppressedUntil = mission.turn + 4;
     result = 'ПВО отвлечена на три хода.';
   } else if (object.kind === 'command') {
     object.state = 'destroyed';
@@ -699,18 +693,17 @@ function resolveSortie(map, mission, object, operation) {
     if (object.bridge) object.bridge.defense = Math.max(0, object.bridge.defense - damage);
     else object.health = Math.max(0, object.health - damage);
     result = isInactive(object) ? 'Цель выведена из строя.' : 'Цель повреждена.';
-    if (gear === 'boat' && turns > 1) result += ' Береговой огонь задержал катер на ход.';
   }
   if (mission.victory) mission.turn++;
-  return {result, events: [...launchEvents, ...advanceMission(map, mission, 1)]};
+  return {result, events: advanceMission(map, mission, 1)};
 }
 
 const flightProfiles = {
-  fpv: {speed: 13, response: 3.6, endurance: 230},
+  fpv: {speed: 13, response: 4.2, thrust: 3.8, turn: 2.45, tilt: .76, glide: 0, bank: .19, endurance: 230},
   scout: {speed: 15, endurance: 82},
-  slow: {speed: 11, response: 2.0, endurance: 275},
-  jet: {speed: 21, response: 1.8, endurance: 210},
-  boat: {speed: 9, response: 1.8, endurance: 250}
+  slow: {speed: 11, response: 2.15, thrust: 1.7, turn: 1.72, tilt: .63, glide: .25, bank: .20, endurance: 300},
+  jet: {speed: 21, response: 1.55, thrust: 1.05, turn: 1.65, tilt: .58, glide: .38, bank: .32, endurance: 210},
+  boat: {speed: 9, response: 2.0, thrust: 1.45, turn: 1.70, tilt: .32, glide: 0, bank: .055, endurance: 250}
 };
 const flightCeiling = 84;
 const scoutAltitude = 190;
@@ -751,7 +744,7 @@ function trainingCourse(map, gear) {
   return {start, gates};
 }
 
-function createFlight(map, gear, course, operation) {
+function createFlight(map, gear, course) {
   const isScout = gear === 'scout';
   const isBoat = gear === 'boat';
   const profile = flightProfiles[gear];
@@ -763,14 +756,15 @@ function createFlight(map, gear, course, operation) {
   const trainingPoint = course?.target && siteContact(map, course.target, course.target);
   const trainingEye = {x: x + 24, z};
   return {
-    gear, isBoat, isScout, operation, course, gateIndex: 0, gateNeedsApproach: false, profile,
+    gear, isBoat, isScout, course, gateIndex: 0, gateNeedsApproach: false, profile,
     x, z, y: isScout ? scoutAltitude : isBoat ? 1.4 : flightHeightAt(map, x, z) + 2.2,
     vx: 0, vy: 0, vz: 0, started: isScout, fuel: profile.endurance, power: 0, lookPitch: 0,
     heading: isScout ? pi / 2 : Math.atan2(aim.x - x, z - aim.z), turnRate: 0, bank: 0, pitch: 0,
     cameraYaw: trainingPoint ? Math.atan2(trainingPoint.x - trainingEye.x, z - trainingPoint.z) : pi / 2,
     cameraPitch: trainingPoint ? Math.atan2(trainingPoint.y - scoutAltitude - .25, distance(trainingEye, trainingPoint)) : -.82,
     zoomIndex: 0,
-    hull: 2, pulse: null, pulseDelay: 3.5, passes: 0, hitFlash: 0, notice: '', noticeTime: 0,
+    hull: 2, pulse: null, passes: 0, hitFlash: 0, notice: '', noticeTime: 0,
+    speed: 0, interference: 0, detection: 0, clock: 0, defenses: [],
     scanTime: 0, sightings: new Set()
   };
 }
@@ -873,35 +867,94 @@ function markedFlightContacts(map, flight) {
   return map.objects.filter(object => object.marked && object.markedPosition && !isInactive(object));
 }
 
+// Project-specific gameplay values in map units. Each object owns its progress and recovery.
+const defenseFields = {
+  defense: {radius: [72, 107, 143], capture: .64, recovery: 7.5},
+  jammer: {radius: [54, 86, 115], capture: 1.25, recovery: 0},
+  gun: {radius: [83], capture: .78, recovery: 6}
+};
+
+function fieldRadius(object) {
+  const {radius} = defenseFields[object.kind];
+  return radius[object.variant] ?? radius[0];
+}
+
+function setupDefenseFields(flight, map, mission) {
+  if (flight.course || flight.isScout) return;
+  flight.defenses = map.objects.filter(object => defenseFields[object.kind]
+    && (flight.isBoat ? object.kind === 'gun' : object.kind !== 'gun')
+    && !isInactive(object) && (object.suppressedUntil ?? 0) <= mission.turn)
+    .map(object => ({object, lock: 0, cooldown: 0}));
+}
+
 function arcPoint(p, t) {
   const side = (t - .5) * 90 * p.sign;
   const forward = p.lane + 5 * Math.sin(pi * t);
-  return {x: p.origin.x + forward * p.s + side * p.c,
+  const crossing = {x: p.origin.x + forward * p.s + side * p.c,
     z: p.origin.z - forward * p.c + side * p.s,
     y: p.isBoat ? 1.4 + .55 * Math.sin(t * pi) : p.origin.y + 7 * Math.sin(t * pi) - 2};
+  const launch = clamp(t / .43, 0, 1);
+  const blend = launch * (2 - launch);
+  return {
+    x: mix(p.emitter.x, crossing.x, blend),
+    y: mix(p.emitter.y, crossing.y, blend),
+    z: mix(p.emitter.z, crossing.z, blend)
+  };
 }
 
-function updatePulse(f, dt, time) {
-  if (!f.started) return;
-  f.hitFlash = Math.max(0, f.hitFlash - dt);
-  f.noticeTime = Math.max(0, f.noticeTime - dt);
-  if (!f.pulse) {
-    if (!f.hazards?.some(object => distance(f, objectPosition(object, time)) < (f.isBoat ? 120 : 175))) return;
-    f.pulseDelay -= dt;
-    if (f.pulseDelay > 0) return;
-    f.pulse = {origin: {x:f.x, y:f.y, z:f.z}, s:Math.sin(f.heading), c:Math.cos(f.heading),
-      sign: ++f.passes % 2 ? 1 : -1, lane:[21,9,15,26][f.passes % 4], age: 0, duration: 4.2, isBoat: f.isBoat};
-    f.notice = f.isBoat ? 'Береговой огонь' : 'Ракета в воздухе'; f.noticeTime = 2.8;
+function updateDefenseFields(flight, map, dt, time) {
+  if (!flight.started) return;
+  flight.clock += dt;
+  flight.hitFlash = Math.max(0, flight.hitFlash - dt);
+  flight.noticeTime = Math.max(0, flight.noticeTime - dt);
+  let interference = 0, detection = 0, ready;
+  for (const field of flight.defenses) {
+    const {object} = field;
+    if (isInactive(object)) continue;
+    const spec = defenseFields[object.kind];
+    const site = objectPosition(object, time);
+    const height = flightHeightAt(map, site.x, site.z);
+    const radius = fieldRadius(object);
+    const strength = clamp(1 - Math.hypot(distance(flight, site), flight.y - height) / radius, 0, 1);
+    field.cooldown = Math.max(0, field.cooldown - dt);
+    field.lock = clamp(field.lock + dt * (strength > 0 ? spec.capture * (.33 + strength) : -1.1), 0, 1);
+    if (object.kind === 'jammer') {
+      interference = Math.max(interference, Math.sqrt(strength) * field.lock);
+    } else if (!field.cooldown && strength > 0) {
+      detection = Math.max(detection, field.lock);
+      if (field.lock === 1 && (!ready || strength > ready.strength)) {
+        ready = {field, strength, emitter: {x: site.x, y: height + 1.8, z: site.z}};
+      }
+    }
   }
-  const p = f.pulse;
-  p.age += dt;
-  Object.assign(p, arcPoint(p, Math.min(1, p.age / p.duration)));
-  if (Math.hypot(f.x - p.x, f.y - p.y, f.z - p.z) < 3.5) {
-    f.hull--; f.hitFlash = .45; f.notice = 'Попадание в корпус'; f.noticeTime = 2;
-    f.pulse = null;
-    if (!f.hull) return 'Аппарат потерян.';
-  } else if (p.age >= p.duration) f.pulse = null;
-  if (!f.pulse) f.pulseDelay = 10 - Math.min(4, f.hazards.length);
+  flight.interference = mix(flight.interference, interference, 1 - Math.exp(-4 * dt));
+  flight.detection = detection;
+  if (!flight.pulse && ready) {
+    const {field, emitter} = ready;
+    field.cooldown = defenseFields[field.object.kind].recovery;
+    field.lock = 0;
+    flight.pulse = {
+      emitter, origin: {x: flight.x, y: flight.y, z: flight.z}, s: Math.sin(flight.heading),
+      c: Math.cos(flight.heading), sign: ++flight.passes % 2 ? 1 : -1,
+      lane: [21, 9, 15, 26][flight.passes % 4], age: 0, duration: 4.2, isBoat: flight.isBoat
+    };
+    flight.notice = flight.isBoat ? 'Береговой огонь' : 'Пуск перехватчика';
+    flight.noticeTime = 2.2;
+  }
+  const pulse = flight.pulse;
+  if (!pulse) return;
+  pulse.age += dt;
+  Object.assign(pulse, arcPoint(pulse, Math.min(1, pulse.age / pulse.duration)));
+  if (Math.hypot(flight.x - pulse.x, flight.y - pulse.y, flight.z - pulse.z) < 3.5) {
+    flight.hull--;
+    flight.hitFlash = .45;
+    flight.notice = 'Попадание в корпус';
+    flight.noticeTime = 2;
+    flight.pulse = null;
+    if (!flight.hull) return 'Аппарат потерян.';
+  } else if (pulse.age >= pulse.duration) {
+    flight.pulse = null;
+  }
 }
 
 function trainingLeg(flight, gate) {
@@ -953,49 +1006,69 @@ function stepFlight(flight, map, gate, input, dt) {
   }
   const previous = {x: flight.x, y: flight.y, z: flight.z};
   const easing = 1 - Math.exp(-profile.response * dt);
-  flight.turnRate = mix(flight.turnRate, input.turn * (isBoat ? 1.55 : 1.9), easing);
-  flight.heading += flight.turnRate * dt;
-  flight.bank = mix(flight.bank, flight.turnRate * (isBoat ? .035 : .17), easing);
+  const control = 1 - flight.interference * .52;
   flight.power = clamp(flight.power + input.powerStep * dt * .55, 0, 1);
+  const speedFraction = flight.speed / profile.speed;
+  const turnAuthority = isBoat ? mix(.16, 1, Math.sqrt(speedFraction))
+    : flight.gear === 'jet' ? 1 - .26 * speedFraction : 1;
+  flight.turnRate = mix(flight.turnRate, input.turn * profile.turn * turnAuthority * control, easing);
+  flight.heading += flight.turnRate * dt;
   if (!flight.started && flight.power < .12) return;
   const floor = flightHeightAt(map, flight.x, flight.z);
   if (!flight.started) flight.launchY = floor + 12;
   flight.started = true;
-  flight.lookPitch = mix(flight.lookPitch, input.look * (isBoat ? .34 : .68), easing);
-  const speed = profile.speed * flight.power;
-  if (!isBoat) {
+  flight.lookPitch = mix(flight.lookPitch, input.look * profile.tilt * control, easing);
+  flight.speed = mix(flight.speed, profile.speed * flight.power, 1 - Math.exp(-profile.thrust * dt));
+  const horizontal = isBoat ? flight.speed : flight.speed * Math.cos(flight.lookPitch);
+  flight.vx = mix(flight.vx, Math.sin(flight.heading) * horizontal, easing);
+  flight.vz = mix(flight.vz, -Math.cos(flight.heading) * horizontal, easing);
+  const visualRoll = flight.turnRate * profile.bank * (isBoat ? speedFraction : 1);
+  flight.bank = mix(flight.bank, visualRoll, easing);
+  flight.x += flight.vx * dt;
+  flight.z += flight.vz * dt;
+  if (isBoat) {
+    const wave = Math.sin(flight.x * .34 + flight.z * .21 + flight.clock * 2.7);
+    flight.y = 1.4 + wave * .19;
+    flight.pitch = mix(flight.pitch, flight.lookPitch + wave * .033, easing);
+  } else {
     const launching = flight.launchY !== null;
-    const climb = launching ? Math.max(2, speed * .65) : speed * Math.sin(flight.lookPitch);
+    const sink = profile.glide * Math.max(0, 1 - speedFraction * 2);
+    const climb = launching ? Math.max(2, flight.speed * .65) : flight.speed * Math.sin(flight.lookPitch) - sink;
     flight.vy = mix(flight.vy, climb, easing);
     flight.y = Math.min(flightCeiling, flight.y + flight.vy * dt);
     if (launching && flight.y >= flight.launchY) flight.launchY = null;
+    flight.pitch = mix(flight.pitch, flight.lookPitch, easing);
   }
-  flight.vx = mix(flight.vx, Math.sin(flight.heading) * speed, easing);
-  flight.vz = mix(flight.vz, -Math.cos(flight.heading) * speed, easing);
-  flight.pitch = mix(flight.pitch, flight.lookPitch, easing);
-  flight.x += flight.vx * dt;
-  flight.z += flight.vz * dt;
   flight.fuel = Math.max(0, flight.fuel - dt * (1 + .24 * flight.power + .12 * Math.abs(input.look)));
   if (Math.max(Math.abs(flight.x), Math.abs(flight.z)) > extent) return 'Аппарат вышел за границу карты.';
-  if (!flight.course) {
-    const point = isBoat ? {x: flight.x, y: .55, z: flight.z} : flight;
-    const solid = solidAt(map.movingSolids, point) ?? solidAt(map.fixedSolids, point);
-    if (solid) {
-      flight.impact = solid.object;
-      return flight.impact ? 'impact' : 'Столкновение с препятствием.';
+
+  const samples = Math.max(1, Math.ceil(Math.hypot(flight.x - previous.x, flight.y - previous.y,
+    flight.z - previous.z) / .32));
+  for (let sample = 1; sample <= samples; sample++) {
+    const t = sample / samples;
+    const point = {x: mix(previous.x, flight.x, t), y: isBoat ? .55 : mix(previous.y, flight.y, t),
+      z: mix(previous.z, flight.z, t)};
+    if (!flight.course) {
+      const solid = solidAt(map.movingSolids, point) ?? solidAt(map.fixedSolids, point);
+      if (solid) {
+        flight.x = point.x;
+        flight.z = point.z;
+        if (!isBoat) flight.y = point.y;
+        flight.impact = solid.object;
+        return flight.impact ? 'impact' : 'Столкновение с препятствием.';
+      }
     }
-  }
-  const surface = map.ground(flight.x, flight.z);
-  if (isBoat ? surface >= 0 : flight.y <= Math.max(0, surface) + 1.8) {
-    return isBoat ? 'БЭК сел на мель.' : 'Столкновение с поверхностью.';
+    const surface = map.ground(point.x, point.z);
+    if (isBoat ? surface >= 0 : point.y <= Math.max(0, surface) + 1.8) {
+      return isBoat ? 'БЭК сел на мель.' : 'Столкновение с поверхностью.';
+    }
+    if (touchesSolid(map.scenery, point)) return 'Столкновение с препятствием.';
   }
   if (!flight.fuel) return 'Заряд закончился.';
   if (flight.course) {
-    if (touchesSolid(map.scenery, flight)) return 'Столкновение с препятствием.';
     approachTrainingGate(flight, gate);
     return crossedTrainingGate(flight, gate, previous) ? 'arrived' : undefined;
   }
-  if (touchesSolid(map.scenery, flight)) return 'Столкновение с препятствием.';
 }
 
 const water = rgb(0x3c9995);
@@ -1009,7 +1082,6 @@ const road = rgb(0x666a55);
 const bridgeConcrete = rgb(0xe3d2a1);
 const bridgeSteel = rgb(0xe7a164);
 const darkSteel = rgb(0x465550);
-const treeTrunk = rgb(0x634c39);
 
 function addSolid(index, x, y, z, width, height, depth, angle, object, slope = 0) {
   if (!index || height <= .28) return;
@@ -1051,7 +1123,7 @@ function meshBuilder(solids) {
     triangle(a, b, c, color, waterFlag);
     triangle(a, c, d, color, waterFlag);
   }
-  function prism(x, y, z, width, height, depth, color, bearing = 0, topColor = color) {
+  function prism(x, y, z, width, height, depth, color, bearing = 0, topColor = color, facade) {
     addSolid(solids, x, y, z, width, height, depth, bearing, object);
     const cos = Math.cos(bearing), sin = Math.sin(bearing);
     const corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([dx, dz]) => [
@@ -1063,7 +1135,7 @@ function meshBuilder(solids) {
     quad(...top, topColor,cladding);
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4;
-      quad(corners[i], corners[j], top[j], top[i], color,cladding);
+      quad(corners[i], corners[j], top[j], top[i], color, facade ?? cladding);
     }
   }
   function cylinder(x, y, z, radius, topRadius, height, color, topColor = color) {
@@ -1078,8 +1150,18 @@ function meshBuilder(solids) {
       triangle([x, y + height, z], top[next], top[i], topColor);
     }
   }
-  function crown(x, y, z, width, height, color) {
-    for (const [u,v] of smokeCorners) vertices.push(x, y + height / 2, z, u, v, height / 2, ...color, 3);
+  function crown(x, y, z, width, height, angle, species, light) {
+    for (let plane = 0; plane < 2; plane++) {
+      const heading = angle + plane * pi / 2;
+      const sideX = Math.cos(heading) * width, sideZ = Math.sin(heading) * width;
+      const lean = height * (plane ? -.28 : .22);
+      for (const [u, v] of smokeCorners) {
+        const high = (v + 1) / 2;
+        vertices.push(x + sideX * u - Math.sin(heading) * lean * high,
+          y + height * high, z + sideZ * u + Math.cos(heading) * lean * high,
+          u, v, 0, light * (plane ? .91 : 1), species, angle, 3);
+      }
+    }
   }
   function ribbon(a, b, width, color) {
     const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
@@ -1114,7 +1196,8 @@ function meshBuilder(solids) {
 function makeGeometry(map, sparse = false) {
   map.scenery = new Map();
   const {triangle, quad, prism, cylinder, crown, ribbon, finish} = meshBuilder(map.scenery);
-  const {cities, forests, bridges, ground, phase, random} = map;
+  const {cities, forests, bridges, ground, phase} = map;
+  const random = randomFor(map.seed ^ 0xbea4a3c1);
   const spacing = sparse ? 18 : step;
   const surface = new Float32Array((span / spacing + 1) ** 2);
   const columns = span / spacing + 1;
@@ -1154,7 +1237,7 @@ function makeGeometry(map, sparse = false) {
   }
 
   const roads = [];
-  function route(start, finish, width) {
+  function route(start, finish, width, urban = false) {
     const routePoints = [start];
     function detour(a, b, depth) {
       const length = distance(a, b), dx = (b.x - a.x) / length, dz = (b.z - a.z) / length;
@@ -1183,7 +1266,14 @@ function makeGeometry(map, sparse = false) {
       for (let i = 1; i <= samples; i++) {
         const p = {x: mix(a.x, b.x, i / samples), z: mix(a.z, b.z, i / samples)};
         const next = point(p.x, p.z, .25);
-        ribbon(last, next, width, road);
+        if (urban) {
+          ribbon(last, next, width + .40, sitePale);
+          const raised = ([x, y, z], lift) => [x, y + lift, z];
+          ribbon(raised(last, .035), raised(next, .035), width, road);
+          if (width > 1.2 && i % 3 === 1) {
+            ribbon(raised(last, .065), raised(next, .065), .055, white);
+          }
+        } else ribbon(last, next, width, road);
         roads.push(p);
         last = next;
       }
@@ -1217,8 +1307,9 @@ function makeGeometry(map, sparse = false) {
       const delta = street * 4.45;
       if (street % 2 !== 0) continue;
       const length = blocks * 4.45 + 2;
-      route({x: city.x - length, z: city.z + delta}, {x: city.x + length, z: city.z + delta}, 1);
-      route({x: city.x + delta, z: city.z - length}, {x: city.x + delta, z: city.z + length}, 1);
+      const width = street === 0 ? 1.35 : .94;
+      route({x: city.x - length, z: city.z + delta}, {x: city.x + length, z: city.z + delta}, width, true);
+      route({x: city.x + delta, z: city.z - length}, {x: city.x + delta, z: city.z + length}, width, true);
     }
     for (let row = -blocks; row <= blocks; row++) {
       for (let col = -blocks; col <= blocks; col++) {
@@ -1230,7 +1321,7 @@ function makeGeometry(map, sparse = false) {
         const y = ground(x, z) - .42;
         const facade = wall[Math.floor(random() * wall.length)];
         const covering = roof[Math.floor(random() * roof.length)];
-        prism(x, y, z, width, height, depth, facade, 0, covering);
+        prism(x, y, z, width, height, depth, facade, 0, covering, -3);
         if (height < 4) {
           const ridge = height * .24 + .35;
           const left = [x - width / 2, y + height, z], right = [x + width / 2, y + height, z];
@@ -1242,6 +1333,17 @@ function makeGeometry(map, sparse = false) {
           quad(left, right, backRight, backLeft, covering);
           triangle(backLeft, left, frontLeft, facade);
           triangle(frontRight, right, backRight, facade);
+          for (const sign of [-1, 1]) {
+            addSolid(map.scenery, x, y + height, z + sign * depth / 4, depth / 2,
+              ridge / 2, width, sign * pi / 2, undefined, -2 * ridge / depth);
+          }
+        } else {
+          const roofLevel = y + height;
+          prism(x, roofLevel, z, width * .53, .35, depth * .48, covering, 0, siteDark);
+          if (height > 5) {
+            prism(x, roofLevel, z - depth / 2 + .09, width, .19, .18, facade);
+            prism(x, roofLevel, z + depth / 2 - .09, width, .19, .18, facade);
+          }
         }
       }
     }
@@ -1267,7 +1369,8 @@ function makeGeometry(map, sparse = false) {
     quad([x-1.7,level+5,z-.7],[x+1.7,level+5,z-.7],[x+1.7,level+4.3,z+.7],[x-1.7,level+4.3,z+.7],rgb(0x344c5c));
   }
   const orchard=[{x:apron.x-14,z:apron.z-28,radius:16},{x:apron.x+50,z:apron.z-21,radius:23}];
-  for (const forest of [...forests,...orchard]) {
+  for (const [index, forest] of [...forests, ...orchard].entries()) {
+    const random = randomFor(map.seed ^ ((index + 1) * 0x840e91));
     for (let i = 0; i < (sparse ? 28 : orchard.includes(forest) ? 67 : 420); i++) {
       const angle = random() * 2 * pi, r = Math.sqrt(random()) * forest.radius;
       const x = forest.x + Math.cos(angle) * r, z = forest.z + Math.sin(angle) * r;
@@ -1275,10 +1378,14 @@ function makeGeometry(map, sparse = false) {
       const y = ground(x, z);
       if (y < 1.8 || map.occupied(x, z, 1.5) || cities.some(p => isNear(p, x, z, p.radius + 1))
         || roads.some(p => isNear(p, x, z, 1.6))) continue;
-      const h = 2.3 + random() * 3.9, width = h * (.24 + .16 * random());
+      const species = Number(random() < .44);
+      const h = 2.4 + random() * (species ? 5.3 : 3.6);
+      const width = h * (species ? .22 + .07 * random() : .37 + .12 * random());
       const color = pine[Math.floor(random() * pine.length)];
-      addSolid(map.scenery, x, y, z, .45, h * .75, .45, angle);
-      if (!sparse) crown(x, y, z, width, h * 1.7, color);
+      const light = .76 + .29 * random();
+      addSolid(map.scenery, x, y, z, .42, h * .80, .42, angle);
+      addSolid(map.scenery, x, y + h * .36, z, width * .92, h * .45, width * .92, angle);
+      if (!sparse) crown(x, y, z, width, h, angle, species, light);
       else {
         const top = y + h;
         for (let j=0; j<8; j++) {
@@ -1517,7 +1624,10 @@ function drawMissionObject(mesh, map, object, position) {
     }
     case 'station':
       box(0, 0, 0, 10, .35, 8, siteBase);
-      box(-1, 0, .35, 5.5, 3.3, 5, sitePale, siteDark);
+      const [hallX, , hallZ] = at(-1, 0);
+      prism(hallX, y + .35, hallZ, 5.5, 3.3, 5, sitePale, bearing, siteDark, -3);
+      box(-1, 0, 3.62, 5.8, .18, 5.25, siteDark);
+      box(-3.15, -2.56, .34, 1.1, 2.3, .18, siteDark);
       for (const shift of [-2, 2]) {
         box(3, shift, .3, 1.35, 7.1, 1.35, sitePale);
         box(3, shift, 6.5, 1.42, .8, 1.42, siteAccent);
@@ -1558,7 +1668,9 @@ function drawMissionObject(mesh, map, object, position) {
         box(-2.5, 1.8, .44, 2.8, 2.6, 3, siteDark);
         box(2.7, -1.6, .44, 2.4, 1.7, 2.3, siteBase);
       } else {
-        box(0, 0, 4.18, 7.4, 4, 5.5, sitePale, siteDark);
+        prism(x, y + 4.18, z, 7.4, 4, 5.5, sitePale, bearing, siteDark, -3);
+        box(0, 0, 8.13, 7.65, .19, 5.72, siteDark);
+        for (const side of [-1, 1]) box(0, side * 4.08, 2.9, 9.7, .20, .22, sitePale);
         box(1.8, 0, 8.1, .55, 4.5, .55, siteDark);
         box(1.8, 0, 12.3, 1.6, .65, 1.6, object.state === 'peace' ? rgb(0x9ad688) : siteAccent);
       }
@@ -1566,12 +1678,30 @@ function drawMissionObject(mesh, map, object, position) {
     }
     case 'defense':
     case 'jammer': {
-      const signal = object.kind === 'jammer' ? rgb(0xb78fd7) : siteAccent;
-      box(0, 0, 0, 2.8, .85, 1.7, siteDark);
-      box(.78, 0, .7, 1.1, .8, 1.5, sitePale);
-      box(-.65, 0, .75, 1.25, .65 + object.variant * .24, 1.32, signal);
-      box(-.65, 0, 1.32 + object.variant * .24, .25, .8, .25, siteDark);
-      if (object.kind === 'jammer') box(-.65, 0, 2 + object.variant * .24, .35, .35, 1.38, signal);
+      const jammer = object.kind === 'jammer';
+      const signal = jammer ? rgb(0x8e88a6) : siteAccent;
+      const tier = object.variant ?? 0;
+      for (const side of [-.72, .72]) {
+        box(0, side, .08, 2.85, .44, .35, ash);
+        for (const along of [-1, -.22, .78]) box(along, side * 1.17, .17, .28, .19, .14, siteBase);
+      }
+      box(0, 0, .34, 2.8, .51, 1.48, siteDark);
+      box(.78, 0, .77, 1.1, .73, 1.39, sitePale);
+      box(1.29, 0, 1.12, .11, .26, 1.13, rgb(0x3c555a));
+      box(-.65, 0, .75, 1.25, .65 + tier * .24, 1.32, siteBase);
+      box(-.65, 0, 1.32 + tier * .24, .20, .83, .20, siteDark);
+      if (jammer) {
+        for (const side of [-.62, .62]) {
+          beam(at(-.95, y + 1.5, side), at(-1.12, y + 3.4 + tier * .18, side), .11, .11, siteDark);
+          box(-1.1, side, 2.77 + tier * .18, .25, .52, .24, signal);
+        }
+        box(-.64, 0, 2.05 + tier * .24, .33, .24, 1.47, signal);
+      } else {
+        for (const side of [-.36, .36]) {
+          beam(at(-1.27, y + 1.36 + tier * .16, side), at(.17, y + 2.03 + tier * .16, side), .30, .30, siteDark);
+        }
+        box(-.68, 0, 2.1 + tier * .24, .48, .62, 1.14, signal);
+      }
       break;
     }
     case 'gun':
@@ -1592,10 +1722,21 @@ function drawMissionObject(mesh, map, object, position) {
       mesh.triangle(at(front, deck, .82), at(bow, deck), at(front, deck, -.82), deckColor);
       mesh.quad(at(front, bottom, .82), at(bow, bottom), at(bow, deck), at(front, deck, .82), hull);
       mesh.quad(at(bow, bottom), at(front, bottom, -.82), at(front, deck, -.82), at(bow, deck), hull);
+      const [bowX, , bowZ] = at(front + .24, 0);
+      prism(bowX, bottom, bowZ, .48, deck - bottom, .67, hull, bearing, deckColor);
       const [px, , pz] = at(-.34, 0);
       prism(px, deck, pz, 2, damaged ? .71 : .84, 1.13, damaged ? ash : sitePale, bearing, siteDark);
       if (damaged) beam(at(-.34, deck + .65), at(-1.68, deck + .76, .67), .17, .17, siteDark);
-      else prism(px, 1.43, pz, .16, 1.05, .16, siteDark, bearing);
+      else {
+        prism(px, 1.43, pz, .16, 1.05, .16, siteDark, bearing);
+        for (const side of [-1, 1]) {
+          beam(at(-1.24, 1.13, side * .56), at(.49, 1.13, side * .56), .29, .055, rgb(0x3e575b));
+          beam(at(-front + .25, deck + .18, side * .76), at(front - .12, deck + .18, side * .76), .05, .05, sitePale);
+        }
+        beam(at(-.34, 2.36, -.51), at(-.34, 2.36, .51), .08, .08, siteDark);
+        const [ax, , az] = at(1.19, 0);
+        prism(ax, deck, az, .54, .27, .48, siteDark, bearing);
+      }
       break;
     }
   }
@@ -1769,6 +1910,20 @@ function drawPlan(canvas, map) {
     }
   }
   if (canvas === mini) {
+    ctx.save();
+    ctx.globalAlpha = .55;
+    ctx.lineWidth = 1;
+    for (const object of map.objects) {
+      if (!object.markedPosition || !defenseFields[object.kind] || isInactive(object)
+          || object.suppressedUntil > mission.turn) continue;
+      const {x, z} = object.markedPosition;
+      ctx.strokeStyle = objectKinds[object.kind].color;
+      ctx.setLineDash(object.kind === 'jammer' ? [3, 3] : []);
+      ctx.beginPath();
+      ctx.arc(xScreen(x), yScreen(z), fieldRadius(object) * scale, 0, 2 * pi);
+      ctx.stroke();
+    }
+    ctx.restore();
     for (const object of map.objects) {
       if (!object.discovered || isInactive(object)) continue;
       const point = object.lastKnown ?? object;
@@ -1953,24 +2108,64 @@ const ash = rgb(0x47443e);
 
 function treeTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d'), random = randomFor(17324);
-  function branch(x, y, a, length, depth) {
-    const tipX = x + Math.sin(a) * length, tipY = y - Math.cos(a) * length;
-    ctx.strokeStyle = depth > 2 ? '#49483a' : '#565b43';
-    ctx.lineWidth = Math.max(.8, depth * depth * .34);
-    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(tipX,tipY); ctx.stroke();
-    if (depth) {
-      for (const turn of [-1,0,1]) branch(tipX,tipY,a + turn * (.48 + random() * .38) + (random()-.5)*.32,
-        length * (.61 + random()*.12), depth-1);
-    } else for (let i=0;i<30;i++) {
-      const dx=(random()-.5)*15, dy=(random()-.5)*17;
-      const light=19+random()*19-dy*.48;
-      ctx.fillStyle = `hsl(${68+random()*19},${18+random()*16}%,${light}%)`;
-      ctx.beginPath();ctx.ellipse(tipX+dx,tipY+dy,2+random()*4,1.4+random()*3,random()*pi,0,2*pi);ctx.fill();
+  function trunk() {
+    const shade = ctx.createLinearGradient(121, 0, 135, 0);
+    shade.addColorStop(0, '#352d23');
+    shade.addColorStop(.6, '#76664b');
+    shade.addColorStop(1, '#3e3929');
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.moveTo(121, 254);
+    ctx.quadraticCurveTo(130, 171, 126, 24);
+    ctx.quadraticCurveTo(132, 113, 136, 254);
+    ctx.fill();
+  }
+  function leaves(x, y, rx, ry, pine) {
+    for (let i = 0; i < 68; i++) {
+      const angle = random() * 2 * pi, radius = Math.sqrt(random());
+      const dx = Math.cos(angle) * radius, dy = Math.sin(angle) * radius;
+      const light = 22 + random() * 16 - dy * 6 - dx * 4 + (pine ? -3 : 2);
+      ctx.fillStyle = `hsl(${(pine ? 101 : 76) + random() * 24},${22 + random() * 18}%,${light}%)`;
+      ctx.beginPath();
+      ctx.ellipse(x + dx * rx, y + dy * ry, 1.3 + random() * (pine ? 5.1 : 6.5),
+        1.2 + random() * (pine ? 2.4 : 5.4), angle, 0, 2 * pi);
+      ctx.fill();
     }
   }
-  branch(127,251,.03,62,5);
+  trunk();
+  const boughs = [[52, 135, 35, 24], [201, 137, 33, 24], [93, 147, 46, 23], [164, 143, 45, 24],
+    [49, 95, 37, 26], [201, 91, 35, 22], [89, 68, 45, 27], [164, 69, 37, 28], [127, 43, 43, 29],
+    [77, 106, 41, 29], [176, 107, 40, 28], [129, 86, 44, 28]];
+  ctx.lineCap = 'round';
+  for (const [x, y, rx, ry] of boughs) {
+    ctx.strokeStyle = '#524936';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(128, Math.min(227, y + 66));
+    ctx.quadraticCurveTo(mix(x, 128, .35), y + 36, x, y);
+    ctx.stroke();
+    leaves(x, y, rx, ry, false);
+  }
+  ctx.translate(256, 0);
+  trunk();
+  for (let j = 0; j < 12; j++) {
+    const y = 197 - j * 15, reach = 97 - j * 7.6;
+    for (const side of [-1, 1]) {
+      ctx.strokeStyle = '#514934';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(128, y - 17);
+      ctx.quadraticCurveTo(128 + side * reach * .5, y - 5, 128 + side * reach, y - 9);
+      ctx.stroke();
+      for (let k = 4; k >= 0; k--) {
+        const spread = reach * k / 5;
+        leaves(128 + side * spread, y - 9 - k, 7 + reach * .13, 5 + reach * .05, true);
+      }
+    }
+  }
   return canvas;
 }
 
@@ -2049,6 +2244,7 @@ function createRenderer(gl) {
     uniform vec2 frame;
     uniform vec3 center;
     uniform float perspective;
+    uniform float clockTime;
     varying float vDepth;
     varying vec3 vPosition;
     varying vec3 vNormal;
@@ -2059,9 +2255,9 @@ function createRenderer(gl) {
       vec2 projected = vec2(dot(right, p), dot(up, p));
       if (material == 2.0) projected += normal.xy * normal.z;
       if (material == 3.0) {
-        p.y += normal.y * normal.z;
-        vec3 side = normalize(vec3(right.x,0.0,right.z));
-        p += side * normal.x * normal.z;
+        float crownWeight = pow(normal.y * .5 + .5, 2.0);
+        float breeze = sin(clockTime * 1.4 + color.z + position.x * .07 + position.z * .04);
+        p.xz += vec2(.17,.09) * breeze * crownWeight;
         projected = vec2(dot(right,p), dot(up,p));
       }
       float depth = -dot(toward, p);
@@ -2099,9 +2295,11 @@ function createRenderer(gl) {
     void main() {
       if (vMaterial > 3.5) {gl_FragColor=vec4(skyColor(vPosition),1.0);return;}
       if (vMaterial > 2.5) {
-        vec4 leaf=texture2D(treePhoto,vec2(vNormal.x*.5+.5,.5-vNormal.y*.5));
-        if(leaf.a < .30) discard;
-        gl_FragColor=vec4(mix(leaf.rgb*(.83+vColor*.46),vec3(.68,.74,.74),smoothstep(90.,750.,vDepth)*.75),1.0);
+        float u = mix(.009, .491, vNormal.x * .5 + .5) + vColor.y * .5;
+        vec4 leaf = texture2D(treePhoto, vec2(u, .5 - vNormal.y * .5));
+        if (leaf.a < .32) discard;
+        vec3 foliage = leaf.rgb * vColor.x * (.77 + .33 * (vNormal.y * .5 + .5));
+        gl_FragColor = vec4(mix(foliage, vec3(.68,.74,.74), smoothstep(90.,750.,vDepth) * .75), 1.0);
         return;
       }
       if (vMaterial > 1.5) {
@@ -2118,7 +2316,16 @@ function createRenderer(gl) {
       vec3 light = normalize(vec3(-0.64, 1.0, -0.38));
       float lambert = max(dot(normalize(vNormal), light), 0.0);
       vec3 color = vColor * (0.62 + 0.43 * lambert);
-      if (vMaterial < -1.5) {
+      if (vMaterial < -2.5) {
+        vec2 facade = vec2(abs(vNormal.x) > .5 ? p.z : p.x, p.y);
+        vec2 cell = fract(facade / vec2(.58,.62));
+        vec2 pane = abs(cell - vec2(.5,.58));
+        float glass = (1. - smoothstep(.23,.29,pane.x)) * (1. - smoothstep(.24,.30,pane.y));
+        float frameLine = (1. - smoothstep(.014,.035,pane.x)) * .42;
+        vec3 glassColor = mix(vec3(.085,.115,.12), vec3(.30,.36,.38), cell.y);
+        color = mix(color * (.88 + .12 * cell.y), mix(glassColor,color,frameLine),
+          glass * (1. - smoothstep(85.,240.,vDepth)));
+      } else if (vMaterial < -1.5) {
         vec2 panel=abs(vNormal.y)>.80?p.xz:vec2(p.x+p.z,p.y);
         vec3 metal=texture2D(metalPhoto,panel*.36).rgb;
         color=mix(vColor*.74,metal,.53)*(.72+.3*lambert);
@@ -2514,13 +2721,17 @@ function renderObjectCard(focusAction = false) {
       arch: 'Самый защищённый мост. Арка над фарватером.',
       gun: 'Мобильный пулемётный расчёт обстреливает БЭК.',
       ship: 'Корабль движется по проливу. На карте указано место последнего наблюдения.',
-      defense: object.suppressedUntil > mission.turn ? 'ПВО временно отвлечена.' : 'Мешает запуску дронов.',
-      jammer: 'Мешает запуску дронов.',
+      defense: object.suppressedUntil > mission.turn ? 'ПВО временно отвлечена.'
+        : 'Отслеживает аппарат в своей зоне. После захвата выпускает перехватчик.',
+      jammer: 'В своей зоне ослабляет отклик управления и видимость разведметок.',
       reserve: object.zone === 'island' ? 'Подкрепление на острове.' : 'Подкрепление на материке.'
     };
     detail = details[object.kind] ?? '';
     if (capacity > 1) detail += ` Защита ${health}/${capacity}.`;
     if (object.marked) detail += ' Цель отмечена разведчиком.';
+  }
+  if (object.marked && defenseFields[object.kind] && !isInactive(object) && !(object.suppressedUntil > mission.turn)) {
+    detail += ' Контур на карте показан по последней метке.';
   }
   if (!isInactive(object) && object.kind !== 'command') detail += ` Аппарат для удара — ${fleet[targetRules[object.kind].gear].name}.`;
   ui('objectStatus').textContent = detail.trim();
@@ -2683,9 +2894,7 @@ function beginFlight(flight) {
   if (activeFlight) return;
   activeFlight = flight;
   movingFrame = -1;
-  const hazardKind = flight.isBoat ? 'gun' : 'defense';
-  flight.hazards = flight.course || flight.isScout ? [] : map.objects.filter(o =>
-    o.kind === hazardKind && !isInactive(o) && !(o.suppressedUntil > mission.turn));
+  setupDefenseFields(flight, map, mission);
   flight.previousCamera = {...camera};
   setFleetOpen(false);
   for (const id of ['training', 'mission', 'missionSide']) ui(id).inert = true;
@@ -2697,6 +2906,7 @@ function beginFlight(flight) {
   ui('flightHeightMetric').hidden = flight.isBoat;
   ui('flightRangeMetric').hidden = !currentGate(flight);
   ui('flightSpeedMetric').hidden = ui('flightHull').hidden = flight.isScout;
+  ui('flightDefense').hidden = true;
   ui('flightKeys').textContent = flight.isScout ? 'Стрелки · камера, +/− · зум, пробел · метка'
     : 'E/Q · мощность, стрелки · ориентация';
   ui('flightRangeLabel').textContent = flight.isBoat ? 'До буёв' : 'До кольца';
@@ -2735,7 +2945,7 @@ function endFlightView(f, result, contact) {
   }
   if (arrived && obj) {
     obj.lastKnown = contact.position;
-    f.resolution = resolveSortie(map, mission, obj, f.operation);
+    f.resolution = resolveSortie(map, mission, obj);
     map.impactSmoke = {x, y, z, soot: 1, until: performance.now() + 14000};
     if (obj.motion && isInactive(obj)) obj.wreck = contact.position;
     fixedObjects = map.objects.filter(o => !o.motion);
@@ -2817,7 +3027,7 @@ function tickFlight(now, time) {
     for (let i = 0; i < steps; i++) {
       const dt = elapsed / steps;
       const movement = stepFlight(flight, map, gate, input, dt);
-      const result = movement || updatePulse(flight, dt, time);
+      const result = movement || updateDefenseFields(flight, map, dt, time);
       if (result === 'arrived' && flight.course && flight.gateIndex + 1 < flight.course.gates.length) {
         flight.gateIndex++;
         gate = currentGate(flight);
@@ -2862,6 +3072,13 @@ function tickFlight(now, time) {
   ui('flightPower').value = charge;
   ui('flightPowerText').textContent = `${charge}%`;
   ui('flightHull').textContent = `Корпус ${flight.hull}/2`;
+  const signals = [];
+  if (flight.detection > .02) signals.push(`${flight.isBoat ? 'Берег' : 'ПВО'} · захват ${Math.round(100 * flight.detection)}%`);
+  if (flight.interference > .04) signals.push(`РЭБ · помехи ${Math.round(100 * flight.interference)}%`);
+  const defense = ui('flightDefense');
+  defense.hidden = !signals.length;
+  const signalText = signals.join(' / ');
+  if (defense.textContent !== signalText) defense.textContent = signalText;
   const restriction = contact && !flight.isScout && strikeRestriction(map, mission, contact.object, flight.gear).error;
   let hint;
   if (flight.noticeTime > 0) {
@@ -2908,6 +3125,7 @@ function projectFlightPoint(frame, point, cx, cy) {
 
 function drawReconMarkers(ctx, flight, frame, cx, cy) {
   ctx.save();
+  ctx.globalAlpha = 1 - flight.interference * .81;
   ctx.strokeStyle = ctx.fillStyle = '#d5f894';
   ctx.font = '700 11px system-ui';
   ctx.textAlign = 'center';
@@ -3331,7 +3549,7 @@ ui('sectorSelect').addEventListener('change', () => {
 });
 ui('startSortie').addEventListener('click', () => {
   if (!training && !mission.victory && !activeFlight) {
-    beginFlight(createFlight(map, mission.gear, undefined, missionSortie(map, mission)));
+    beginFlight(createFlight(map, mission.gear));
   }
 });
 ui('briefToggle').addEventListener('click',()=>document.body.classList.toggle('briefing'));
