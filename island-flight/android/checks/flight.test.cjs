@@ -15,13 +15,111 @@ ${script.slice(script.indexOf('function flightStick'), script.indexOf('function 
   approachTrainingGate, gateRadius, gateTolerance, lessonNames, fleet, flightStick, stepThrottle,
   createMission, advanceMission, missionGoals, setupDefenseFields, updateDefenseFields, aimedContact, scanContact, canMarkScoutContact, markScoutContact, markedFlightContacts,
   siteContact, objectPosition, resolveSortie, strikeRestriction, addSolid, makeGeometry, makeMissionGeometry, cockpitFrame,
-  scoutZoomLevels, flightCeiling})`, {
+  scoutZoomLevels, flightCeiling, createRecovery, recoveryJob, recoveryFlight, recoveryPoint, updateRecoveryFlight,
+  makeRecoveryGeometry})`, {
   reducedMotion: {matches: false},
   document: {querySelector() { return null; }}
 });
 
 const manualGears = Object.keys(game.fleet).filter(gear => gear !== 'scout');
 const neutral = {turn: 0, look: 0, powerStep: 0};
+
+function recoveryMap(saved) {
+  const map = game.createMap(48721);
+  game.createMission(map);
+  map.recovery = game.createRecovery(map, saved);
+  map.objects = map.objects.filter(object => object.bridge || object.kind === 'energy');
+  map.fixedSolids = new Map();
+  return map;
+}
+
+test('recovery marks use the scout optics and unlock independent sorties', () => {
+  const map = recoveryMap();
+  const {recovery} = map;
+  game.makeMissionGeometry(map, map.objects, 0, map.fixedSolids);
+  assert.equal(game.recoveryFlight(map, 'fpv'), undefined);
+  assert.equal(game.recoveryFlight(map, 'boat'), undefined);
+  let scout = game.recoveryFlight(map, 'scout');
+  const first = game.aimedContact(scout, map, 0);
+  assert.ok(first);
+  scout.zoomIndex = 0;
+  assert.equal(game.canMarkScoutContact(scout, first), false);
+  scout.zoomIndex = 1;
+  assert.equal(game.markScoutContact(scout, first, recovery), true);
+  assert.equal(game.markScoutContact(scout, first, recovery), false);
+  const firstGear = first.object.kind === 'relay' ? 'fpv' : 'boat';
+  const otherGear = firstGear === 'fpv' ? 'boat' : 'fpv';
+  assert.equal(game.recoveryJob(recovery, firstGear).state, 'ready');
+  assert.equal(game.recoveryJob(recovery, otherGear).state, 'locked');
+  assert.equal(game.recoveryJob(recovery, 'scout').state, 'ready');
+  scout = game.recoveryFlight(map, 'scout');
+  const second = game.aimedContact(scout, map, 0);
+  assert.ok(second);
+  assert.notEqual(second.object, first.object);
+  assert.equal(game.markScoutContact(scout, second, recovery), true);
+  assert.equal(game.updateRecoveryFlight(scout, recovery, 0), true);
+  assert.equal(game.recoveryJob(recovery, otherGear).state, 'ready');
+  assert.equal(game.recoveryJob(recovery, 'slow').state, 'locked');
+  assert.equal(game.recoveryJob(recovery, 'jet').state, 'locked');
+});
+
+test('recovery routes work with normal movement and persist through reconstruction', () => {
+  const map = recoveryMap({relayMarked: true, buoyMarked: true});
+  const {recovery} = map;
+  game.makeGeometry(map);
+  game.makeMissionGeometry(map, map.objects, 0, map.fixedSolids);
+  const dt = 1 / 30;
+  for (const gear of ['boat', 'fpv', 'slow', 'jet']) {
+    const flight = game.recoveryFlight(map, gear);
+    assert.ok(flight, gear);
+    for (let frame = 0; frame < 65 / dt && !flight.recovery.complete; frame++) {
+      const point = game.recoveryPoint(flight);
+      const dx = point.x - flight.x;
+      const dz = point.z - flight.z;
+      const range = Math.hypot(dx, dz);
+      const heading = Math.atan2(dx, -dz) - flight.heading;
+      const turn = Math.max(-1, Math.min(1, Math.atan2(Math.sin(heading), Math.cos(heading)) * 1.4));
+      const powerStep = ['boat', 'fpv'].includes(gear) && range < point.radius - 1 ? -1 : 0;
+      const previous = {x: flight.x, y: flight.y, z: flight.z};
+      assert.equal(game.stepFlight(flight, map, undefined, {turn, look: 0, powerStep}, dt), undefined, gear);
+      game.updateRecoveryFlight(flight, recovery, dt, previous);
+      flight.clock += dt;
+    }
+    assert.equal(game.recoveryJob(recovery, gear).state, 'done', gear);
+    assert.equal(game.recoveryFlight(map, gear), undefined);
+    assert.ok(flight.clock < 46, `${gear} should resolve promptly: ${flight.clock}s`);
+  }
+  const resumed = game.createRecovery(game.createMap(48721), recovery.progress);
+  for (const gear of ['scout', 'boat', 'fpv', 'slow', 'jet']) {
+    assert.equal(game.recoveryJob(resumed, gear).state, 'done');
+  }
+  assert.ok(game.makeRecoveryGeometry(map, undefined, 0).every(Number.isFinite));
+  assert.notDeepEqual(game.makeRecoveryGeometry(map, undefined, 0), game.makeRecoveryGeometry(map, undefined, 6));
+});
+
+test('recovery cannot be advanced by a fast flyby or a miss outside the ring', () => {
+  const map = recoveryMap({relayMarked: true, buoyMarked: true, fpv: true, boat: true, jet: true});
+  const {recovery} = map;
+  assert.equal(game.recoveryJob(recovery, 'jet').state, 'locked');
+  const boatMap = recoveryMap({buoyMarked: true});
+  const boat = game.recoveryFlight(boatMap, 'boat');
+  Object.assign(boat, game.recoveryPoint(boat));
+  game.updateRecoveryFlight(boat, boatMap.recovery, 5);
+  assert.equal(boat.recovery.hold, 0);
+  boat.speed = 0;
+  game.updateRecoveryFlight(boat, boatMap.recovery, 1);
+  assert.ok(boat.recovery.hold > 0);
+  boat.x += 20;
+  game.updateRecoveryFlight(boat, boatMap.recovery, 1);
+  assert.equal(boat.recovery.hold, 0);
+  const slow = game.recoveryFlight(map, 'slow');
+  const point = game.recoveryPoint(slow);
+  const {entry} = slow.recovery;
+  Object.assign(slow, {x: 2 * point.x - entry.x, z: 2 * point.z - entry.z, y: point.y + point.radius + 5});
+  game.updateRecoveryFlight(slow, recovery, 1, {...entry, y: slow.y});
+  assert.equal(slow.recovery.index, 0);
+  assert.equal(recovery.progress.slow, false);
+});
 
 function courseFlight(isBoat = false) {
   const start = {x: 0, y: 20, z: 100};
