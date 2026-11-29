@@ -123,8 +123,11 @@ body{overflow:hidden}.top,.intro,.side,.zoom,.mapnote,#pins,#closeObject{display
 #sectorDock{display:grid;gap:6px;width:min(360px,78vw)}#sectorDock p{margin:0 0 6px;color:#fff}
 #sectorDock button{justify-self:start}.object-card{position:static;width:auto;min-height:0;margin:8px 0}
 .object-status{color:white}.object-actions button{background:var(--lime);color:#18231a}
-#flightAction{position:absolute;right:0;top:61px;min-width:80px;touch-action:manipulation}
-#flightAction:not(:disabled){border-color:var(--lime);color:var(--lime)}
+.scout-optics{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right));z-index:4;display:flex;align-items:center;gap:6px;padding:5px;border-radius:9px;background:#102020d9;color:var(--ink);font:700 13px var(--mono)}
+.scout-optics button{min-height:44px;min-width:44px;padding:0 10px;background:#132020;color:var(--ink);border:1px solid #6b8576;border-radius:6px;touch-action:manipulation}
+.scout-optics button:disabled{opacity:.5}
+#markContact:not(:disabled){border-color:var(--lime);color:var(--lime)}
+#scoutMagnification{min-width:37px;text-align:center}
 #briefToggle{position:absolute;right:18px;top:15px}.mission{display:none;position:absolute;top:65px;right:18px;z-index:5;width:min(465px,85vw);background:#101e20f5;max-height:72dvh;overflow:auto}
 body.briefing .mission{display:block}
 .flight-controls{inset:0;z-index:2;display:flex;gap:0}
@@ -172,7 +175,7 @@ body.briefing .mission{display:block}
           <dl class="flight-metrics">
             <div id="flightRangeMetric"><dt id="flightRangeLabel">До кольца</dt><dd id="flightRange"></dd></div>
             <div id="flightHeightMetric"><dt>Высота</dt><dd id="flightHeight"></dd></div>
-            <div><dt>Мощность</dt><dd id="flightSpeed"></dd></div>
+            <div id="flightSpeedMetric"><dt>Мощность</dt><dd id="flightSpeed"></dd></div>
           </dl>
           <p class="flight-hull" id="flightHull"></p>
           <label class="flight-fuel">Заряд <progress id="flightPower" max="100"></progress><span id="flightPowerText"></span></label>
@@ -180,8 +183,13 @@ body.briefing .mission{display:block}
           <p class="flight-instruction" id="flightKeys">WASD / стрелки · E вверх, Q вниз</p>
         </div>
         <button type="button" id="endFlight">Прервать</button>
-        <button type="button" id="flightAction" disabled hidden>Удар</button>
       </section>
+      <div class="scout-optics" id="scoutOptics" role="group" aria-label="Камера разведчика" hidden>
+        <button type="button" id="scoutFarther" aria-label="Отдалить камеру">−</button>
+        <span id="scoutMagnification"></span>
+        <button type="button" id="scoutCloser" aria-label="Приблизить камеру">+</button>
+        <button type="button" id="markContact" disabled>Поставить метку</button>
+      </div>
       <div class="flight-controls" id="flightControls" hidden>
         <div class="touchZone" id="powerZone" aria-label="Мощность"><div class="pad"><i></i></div></div>
         <div class="touchZone" id="lookZone" aria-label="Ориентация"><div class="pad"><i></i></div></div>
@@ -540,10 +548,10 @@ function objectPosition(object, time) {
 
 const fleet = {
   fpv: {name: 'FPV', purpose: 'ПВО, РЭБ и береговые расчёты.'},
-  scout: {name: 'Разведчик', purpose: 'Опознаёт объекты по курсу, передаёт координаты и усиливает удар по отмеченным целям.'},
+  scout: {name: 'Разведчик', purpose: 'Летит на автопилоте. Наводите камеру, приближайте изображение и ставьте метки для следующих вылетов.'},
   slow: {name: 'Ударный', purpose: 'Инфраструктура и временное отвлечение ПВО.'},
   jet: {name: 'Реактивный', purpose: 'Военные цели и арочный мост.'},
-  boat: {name: 'БЭК', purpose: 'Осматривайте пролив с воды, выбирайте корабль и сближайтесь для удара. Метки разведчика показывают последние замеченные позиции.'}
+  boat: {name: 'БЭК', purpose: 'Найдите корабль в проливе и направьте катер прямо в его корпус. Метки разведчика показывают место наблюдения.'}
 };
 const targetRules = {
   energy: {gear: 'slow', health: 1, role: 'power'},
@@ -699,16 +707,17 @@ function resolveSortie(map, mission, object, operation) {
 
 const flightProfiles = {
   fpv: {speed: 13, response: 3.6, endurance: 230},
-  scout: {speed: 15, response: 2.8, endurance: 255},
+  scout: {speed: 15, endurance: 82},
   slow: {speed: 11, response: 2.0, endurance: 275},
   jet: {speed: 21, response: 1.8, endurance: 210},
   boat: {speed: 9, response: 1.8, endurance: 250}
 };
 const flightCeiling = 84;
+const scoutAltitude = 190;
+const scoutZoomLevels = [1, 2, 4, 8, 12, 20];
 const gateRadius = 14;
 const gateTolerance = 7;
 const boatSightRange = 64;
-const boatActionRange = 24;
 const contactScanTime = .7;
 const flightHeightAt = (map, x, z) => Math.max(0, map.ground(x, z));
 
@@ -719,6 +728,10 @@ function waterPoint(map, bearing) {
 
 const lessonNames = ['Старт', 'Набор хода', 'Дальний ориентир', 'Левый створ', 'Поворот', 'Смена высоты', 'Береговой маяк', 'Финиш'];
 function trainingCourse(map, gear) {
+  if (gear === 'scout') {
+    const target = map.refinery;
+    return {target, start: {x: target.x - 145, z: target.z + 75}};
+  }
   const index = Object.keys(fleet).indexOf(gear);
   const bearing = map.bridges[0].bearing + .18;
   if (gear === 'boat') {
@@ -739,24 +752,31 @@ function trainingCourse(map, gear) {
 }
 
 function createFlight(map, gear, course, operation) {
+  const isScout = gear === 'scout';
   const isBoat = gear === 'boat';
   const profile = flightProfiles[gear];
   const bearing = map.bridges[0].bearing + 2.7;
-  const aim = course?.gates[0] ?? (isBoat ? waterPoint(map, bearing + .2) : {x: 0, z: 0});
-  const start = course?.start ?? (isBoat ? waterPoint(map, bearing) : {x: -extent + 48, z: extent - 50});
+  const aim = course?.gates?.[0] ?? (isBoat ? waterPoint(map, bearing + .2) : {x: 0, z: 0});
+  const start = course?.start ?? (isScout ? {x: -extent + 24, z: 0}
+    : isBoat ? waterPoint(map, bearing) : {x: -extent + 48, z: extent - 50});
   const {x, z} = start;
+  const trainingPoint = course?.target && siteContact(map, course.target, course.target);
+  const trainingEye = {x: x + 24, z};
   return {
-    gear, isBoat, operation, course, gateIndex: 0, gateNeedsApproach: false, profile,
-    x, z, y: isBoat ? 1.4 : flightHeightAt(map, x, z) + 2.2,
-    vx: 0, vy: 0, vz: 0, started: false, fuel: profile.endurance, power: 0, lookPitch: 0,
-    heading: Math.atan2(aim.x - x, z - aim.z), turnRate: 0, bank: 0, pitch: 0,
+    gear, isBoat, isScout, operation, course, gateIndex: 0, gateNeedsApproach: false, profile,
+    x, z, y: isScout ? scoutAltitude : isBoat ? 1.4 : flightHeightAt(map, x, z) + 2.2,
+    vx: 0, vy: 0, vz: 0, started: isScout, fuel: profile.endurance, power: 0, lookPitch: 0,
+    heading: isScout ? pi / 2 : Math.atan2(aim.x - x, z - aim.z), turnRate: 0, bank: 0, pitch: 0,
+    cameraYaw: trainingPoint ? Math.atan2(trainingPoint.x - trainingEye.x, z - trainingPoint.z) : pi / 2,
+    cameraPitch: trainingPoint ? Math.atan2(trainingPoint.y - scoutAltitude - .25, distance(trainingEye, trainingPoint)) : -.82,
+    zoomIndex: 0,
     hull: 2, pulse: null, pulseDelay: 3.5, passes: 0, hitFlash: 0, notice: '', noticeTime: 0,
     scanTime: 0, sightings: new Set()
   };
 }
 
 function currentGate(flight) {
-  return flight.course?.gates[flight.gateIndex];
+  return flight.course?.gates?.[flight.gateIndex];
 }
 
 // Offsets point at visible parts of the site meshes, in their local coordinates.
@@ -776,28 +796,29 @@ function siteContact(map, object, position) {
   return {...point, y: base + height};
 }
 
-function canSeeSite(map, from, to, range, checkStructures) {
+function canSeeSite(map, from, to, range, target) {
   for (let offset = 3; offset < range - 2; offset += 3) {
     const t = offset / range;
     const x = mix(from.x, to.x, t), y = mix(from.y, to.y, t), z = mix(from.z, to.z, t);
     const point = {x, y, z};
     if (y <= flightHeightAt(map, x, z) + .15 || touchesSolid(map.scenery, point)
-        || (checkStructures && touchesSolid(map.fixedSolids, point))) return false;
+        || solidAt(map.fixedSolids, point, target)) return false;
   }
   return true;
 }
 
 function aimedContact(flight, map, time) {
-  if (!flight.started || flight.course) return;
-  const scout = flight.gear === 'scout';
-  const limit = scout ? 112 : flight.isBoat ? boatSightRange : 46;
-  const minDot = scout ? .95 : .985;
-  const eye = {...flight, y: flight.y + (flight.isBoat ? .55 : .25)};
-  const pitch = Math.cos(flight.pitch);
-  const fx = Math.sin(flight.heading) * pitch, fy = Math.sin(flight.pitch), fz = -Math.cos(flight.heading) * pitch;
+  if (!flight.started || (flight.course && !flight.isScout)) return;
+  const {isScout, isBoat} = flight;
+  const limit = isScout ? 620 : isBoat ? boatSightRange : 46;
+  const minDot = isScout ? Math.cos(Math.atan(.18 / scoutZoomLevels[flight.zoomIndex])) : .985;
+  const eye = {x: flight.x, z: flight.z, y: flight.y + (isBoat ? .55 : .25)};
+  const heading = isScout ? flight.cameraYaw : flight.heading;
+  const pitch = isScout ? flight.cameraPitch : flight.pitch;
+  const fx = Math.sin(heading) * Math.cos(pitch), fy = Math.sin(pitch), fz = -Math.cos(heading) * Math.cos(pitch);
   let best;
-  for (const object of map.objects) {
-    if (isInactive(object) || (flight.isBoat && object.kind !== 'ship')) continue;
+  for (const object of flight.course?.target ? [flight.course.target] : map.objects) {
+    if (isInactive(object) || (isBoat && object.kind !== 'ship')) continue;
     const {x, z, bearing} = objectPosition(object, time);
     const position = {x, z, bearing};
     const point = siteContact(map, object, position);
@@ -806,7 +827,7 @@ function aimedContact(flight, map, time) {
     if (range < 1 || range > limit) continue;
     const alignment = (dx * fx + dy * fy + dz * fz) / range;
     if (alignment < minDot || (best && alignment <= best.alignment)
-        || !canSeeSite(map, eye, point, range, object.kind === 'ship')) continue;
+        || !canSeeSite(map, eye, point, range, object)) continue;
     best = {object, position, point, range, alignment};
   }
   return best;
@@ -819,9 +840,8 @@ function scanContact(flight, contact, dt) {
   if (!object || flight.scanTime >= contactScanTime) return;
   flight.scanTime = Math.min(contactScanTime, flight.scanTime + dt);
   if (flight.scanTime < contactScanTime) return;
-  const firstSighting = !object.discovered || (flight.gear === 'scout' && !object.marked);
+  const firstSighting = !object.discovered;
   object.discovered = true;
-  if (flight.gear === 'scout') object.marked = true;
   object.lastKnown = contact.position;
   flight.sightings.add(object);
   if (firstSighting) {
@@ -830,9 +850,27 @@ function scanContact(flight, contact, dt) {
   }
 }
 
-function contactActionError(flight, map, mission, contact) {
-  if (flight.isBoat && contact.range > boatActionRange) return 'Подойдите ближе.';
-  return strikeRestriction(map, mission, contact.object, flight.gear).error;
+function canMarkScoutContact(flight, contact) {
+  return flight.isScout && contact && !flight.sightings.has(contact.object)
+    && (!flight.course || flight.zoomIndex > 0);
+}
+
+function markScoutContact(flight, contact) {
+  if (!canMarkScoutContact(flight, contact)) return false;
+  const {object, position} = contact;
+  flight.sightings.add(object);
+  if (!flight.course) {
+    object.discovered = object.marked = true;
+    object.markedPosition = object.lastKnown = position;
+    flight.notice = `Метка поставлена · ${object.title}`;
+    flight.noticeTime = 2.2;
+  }
+  return true;
+}
+
+function markedFlightContacts(map, flight) {
+  if (flight.isScout || flight.course) return [];
+  return map.objects.filter(object => object.marked && object.markedPosition && !isInactive(object));
 }
 
 function arcPoint(p, t) {
@@ -905,6 +943,14 @@ function crossedTrainingGate(flight, gate, previous) {
 
 function stepFlight(flight, map, gate, input, dt) {
   const {profile, isBoat} = flight;
+  if (flight.isScout) {
+    flight.x += profile.speed * dt;
+    flight.fuel = Math.max(0, flight.fuel - dt);
+    if (!flight.fuel || flight.x >= (flight.course ? flight.course.start.x + 320 : extent)) {
+      return flight.course ? 'Учебный проход завершён.' : 'Разведывательный проход завершён.';
+    }
+    return;
+  }
   const previous = {x: flight.x, y: flight.y, z: flight.z};
   const easing = 1 - Math.exp(-profile.response * dt);
   flight.turnRate = mix(flight.turnRate, input.turn * (isBoat ? 1.55 : 1.9), easing);
@@ -931,6 +977,14 @@ function stepFlight(flight, map, gate, input, dt) {
   flight.z += flight.vz * dt;
   flight.fuel = Math.max(0, flight.fuel - dt * (1 + .24 * flight.power + .12 * Math.abs(input.look)));
   if (Math.max(Math.abs(flight.x), Math.abs(flight.z)) > extent) return 'Аппарат вышел за границу карты.';
+  if (!flight.course) {
+    const point = isBoat ? {x: flight.x, y: .55, z: flight.z} : flight;
+    const solid = solidAt(map.movingSolids, point) ?? solidAt(map.fixedSolids, point);
+    if (solid) {
+      flight.impact = solid.object;
+      return flight.impact ? 'impact' : 'Столкновение с препятствием.';
+    }
+  }
   const surface = map.ground(flight.x, flight.z);
   if (isBoat ? surface >= 0 : flight.y <= Math.max(0, surface) + 1.8) {
     return isBoat ? 'БЭК сел на мель.' : 'Столкновение с поверхностью.';
@@ -941,8 +995,7 @@ function stepFlight(flight, map, gate, input, dt) {
     approachTrainingGate(flight, gate);
     return crossedTrainingGate(flight, gate, previous) ? 'arrived' : undefined;
   }
-  if (touchesSolid(map.scenery, flight) || touchesSolid(map.fixedSolids, flight)
-      || touchesSolid(map.movingSolids, flight)) return 'Столкновение с препятствием.';
+  if (touchesSolid(map.scenery, flight)) return 'Столкновение с препятствием.';
 }
 
 const water = rgb(0x3c9995);
@@ -958,13 +1011,13 @@ const bridgeSteel = rgb(0xe7a164);
 const darkSteel = rgb(0x465550);
 const treeTrunk = rgb(0x634c39);
 
-function addSolid(index, x, y, z, width, height, depth, angle) {
+function addSolid(index, x, y, z, width, height, depth, angle, object, slope = 0) {
   if (!index || height <= .28) return;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const halfX = width / 2 + .22, halfZ = depth / 2 + .22;
   const dx = Math.abs(cos) * halfX + Math.abs(sin) * halfZ;
   const dz = Math.abs(sin) * halfX + Math.abs(cos) * halfZ;
-  const box = {x, z, bottom: y - .22, top: y + height + .22, halfX, halfZ, cos, sin};
+  const box = {x, z, bottom: y - .22, top: y + height + .22, halfX, halfZ, cos, sin, object, slope};
   for (let i = Math.floor((x - dx) / 16); i <= Math.floor((x + dx) / 16); i++) {
     for (let j = Math.floor((z - dz) / 16); j <= Math.floor((z + dz) / 16); j++) {
       const key = i + ',' + j;
@@ -974,16 +1027,21 @@ function addSolid(index, x, y, z, width, height, depth, angle) {
   }
 }
 
-function touchesSolid(index, f) {
+function solidAt(index, f, except) {
   const cell = index?.get(Math.floor(f.x / 16) + ',' + Math.floor(f.z / 16));
-  return cell?.some(b => {
-    if (f.y < b.bottom || f.y > b.top) return false;
+  return cell?.find(b => {
+    if (except && b.object === except) return false;
     const dx = f.x - b.x, dz = f.z - b.z;
-    return Math.abs(dx * b.cos + dz * b.sin) <= b.halfX && Math.abs(dz * b.cos - dx * b.sin) <= b.halfZ;
+    const along = dx * b.cos + dz * b.sin;
+    const y = f.y - along * b.slope;
+    return y >= b.bottom && y <= b.top && Math.abs(along) <= b.halfX && Math.abs(dz * b.cos - dx * b.sin) <= b.halfZ;
   });
 }
 
+const touchesSolid = (index, point) => Boolean(solidAt(index, point));
+
 function meshBuilder(solids) {
+  let object;
   const vertices = [];
   function triangle(a, b, c, color, waterFlag = 0) {
     const normal = normalized(cross(vector(a, b), vector(a, c)));
@@ -994,7 +1052,7 @@ function meshBuilder(solids) {
     triangle(a, c, d, color, waterFlag);
   }
   function prism(x, y, z, width, height, depth, color, bearing = 0, topColor = color) {
-    addSolid(solids, x, y, z, width, height, depth, bearing);
+    addSolid(solids, x, y, z, width, height, depth, bearing, object);
     const cos = Math.cos(bearing), sin = Math.sin(bearing);
     const corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([dx, dz]) => [
       x + dx * width / 2 * cos - dz * depth / 2 * sin, y,
@@ -1010,7 +1068,7 @@ function meshBuilder(solids) {
   }
   function cylinder(x, y, z, radius, topRadius, height, color, topColor = color) {
     const width = Math.max(radius, topRadius) * 1.65;
-    addSolid(solids, x, y, z, width, height, width, 0);
+    addSolid(solids, x, y, z, width, height, width, 0, object);
     const rim = Array.from({length: 12}, (_, i) => polar(1, i * 2 * pi / 12));
     const ring = (r, h) => rim.map(p => [x + p.x * r, y + h, z + p.z * r]);
     const bottom = ring(radius, 0), top = ring(topRadius, height);
@@ -1033,6 +1091,11 @@ function meshBuilder(solids) {
 
   function beam(a, b, width, depth, color) {
     const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
+    if (object && length > .2) {
+      const height = Math.max(.3, width);
+      addSolid(solids, (a[0] + b[0]) / 2, (a[1] + b[1] - height) / 2, (a[2] + b[2]) / 2,
+        length, height, depth, Math.atan2(dz, dx), object, (b[1] - a[1]) / length);
+    }
     const x = length ? -dz * depth / (2 * length) : 0;
     const z = length ? dx * depth / (2 * length) : depth / 2;
     const edge = (p, side, upper) => [p[0] + side * x, p[1] + upper * width / 2, p[2] + side * z];
@@ -1044,7 +1107,8 @@ function meshBuilder(solids) {
       quad(bottom[i], bottom[j], top[j], top[i], color);
     }
   }
-  return {triangle, quad, prism, cylinder, crown, ribbon, beam, finish: () => new Float32Array(vertices)};
+  return {triangle, quad, prism, cylinder, crown, ribbon, beam, setObject: owner => {object = owner;},
+    finish: () => new Float32Array(vertices)};
 }
 
 function makeGeometry(map, sparse = false) {
@@ -1549,7 +1613,10 @@ function makeMissionGeometry(map, objects, time, solids, overview = false) {
   }
   for (const object of objects) {
     const position = overview && object.kind === 'ship' ? object.lastKnown : objectPosition(object, time);
-    if (position) drawMissionObject(mesh, map, object, position);
+    if (position) {
+      mesh.setObject(object);
+      drawMissionObject(mesh, map, object, position);
+    }
   }
   return mesh.finish();
 }
@@ -1725,13 +1792,14 @@ function drawPlan(canvas, map) {
 }
 
 function cockpitFrame(flight, aspect) {
-  const {heading, pitch, bank} = flight;
+  const heading = flight.isScout ? flight.cameraYaw : flight.heading;
+  const pitch = flight.isScout ? flight.cameraPitch : flight.pitch;
   const toward = [-Math.sin(heading) * Math.cos(pitch), -Math.sin(pitch), Math.cos(heading) * Math.cos(pitch)];
   const level = [Math.cos(heading), 0, Math.sin(heading)];
   const verticalAxis = cross(toward, level);
-  const roll = reducedMotion.matches ? 0 : bank;
+  const roll = reducedMotion.matches ? 0 : flight.bank;
   const right = level.map((v, i) => v * Math.cos(roll) - verticalAxis[i] * Math.sin(roll));
-  const vertical = Math.max(.71, .64 / aspect);
+  const vertical = Math.max(.71, .64 / aspect) / (flight.isScout ? scoutZoomLevels[flight.zoomIndex] : 1);
   return {right, toward, up: cross(toward, right), vertical, horizontal: vertical * aspect, perspective: true};
 }
 
@@ -2252,8 +2320,9 @@ function renderTraining(report) {
   ui('trainingProgress').textContent = `Учебный центр · ${passedLessons.size}/${fleetButtons.length}`;
   ui('trainingReport').textContent = report ?? (passedLessons.has(trainingGear)
     ? `${name} · упражнение пройдено.`
+    : trainingGear === 'scout' ? 'Приблизьте изображение и поставьте метку на учебный объект.'
     : trainingGear === 'boat' ? 'Проведите БЭК через восемь пар буёв.' : `${name} · взлетите и пройдите восемь колец.`);
-  ui('lessonTitle').textContent = name + (trainingGear==='boat'?' · Фарватер':' · Прибрежный маршрут');
+  ui('lessonTitle').textContent = name + (trainingGear === 'scout' ? ' · Камера' : trainingGear === 'boat' ? ' · Фарватер' : ' · Прибрежный маршрут');
   ui('startLesson').textContent = passedLessons.has(trainingGear) ? 'Повторить упражнение' : 'Начать упражнение';
   ui('startMission').hidden = passedLessons.size !== fleetButtons.length;
   renderFleet();
@@ -2519,12 +2588,13 @@ function usePlan() {
     bindCameraInput();
   }
   renderer = undefined;
+  movingFrame = -1;
   camera.top = true;
   ui('help').textContent = 'Перетаскивайте карту, чтобы перемещаться. Колесо мыши или жест двумя пальцами меняют масштаб.';
   if (map) drawFallbackPlan();
   if (activeFlight) {
     followFlight();
-    mapCanvas.setAttribute('aria-label', 'Ручное управление аппаратом');
+    mapCanvas.setAttribute('aria-label', activeFlight.isScout ? 'Камера разведчика' : 'Ручное управление аппаратом');
     mapCanvas.focus({preventScroll: true});
     requestDraw();
   } else {
@@ -2569,8 +2639,10 @@ function loadTerrain(seed) {
 const heldFlightKeys = new Set();
 const touchAxes = {turn: 0, look: 0};
 const touchOwners = new Map();
+let scoutDrag;
 function resetFlightInput() {
   heldFlightKeys.clear();
+  scoutDrag = undefined;
   for (const {zone} of touchOwners.values()) zone.classList.remove('pressed');
   touchOwners.clear();
   touchAxes.turn = touchAxes.look = 0;
@@ -2588,24 +2660,45 @@ function followFlight() {
   Object.assign(camera, {x: f.x, y: f.y + (f.isBoat ? .55 : .25), z: f.z});
 }
 
+function turnScoutCamera(flight, yaw, pitch) {
+  flight.cameraYaw += yaw;
+  flight.cameraPitch = clamp(flight.cameraPitch + pitch, -pi / 2 + .01, .32);
+}
+
+function updateScoutOptics(flight, contact) {
+  ui('scoutMagnification').textContent = `${scoutZoomLevels[flight.zoomIndex]}×`;
+  ui('scoutFarther').disabled = flight.zoomIndex === 0;
+  ui('scoutCloser').disabled = flight.zoomIndex === scoutZoomLevels.length - 1;
+  ui('markContact').disabled = !canMarkScoutContact(flight, contact);
+}
+
+function zoomScout(direction) {
+  const flight = activeFlight;
+  if (!flight?.isScout) return;
+  flight.zoomIndex = clamp(flight.zoomIndex + direction, 0, scoutZoomLevels.length - 1);
+  updateScoutOptics(flight, aimedContact(flight, map, Math.floor(motionTime() * 12) / 12));
+}
+
 function beginFlight(flight) {
   if (activeFlight) return;
   activeFlight = flight;
   movingFrame = -1;
   const hazardKind = flight.isBoat ? 'gun' : 'defense';
-  flight.hazards = flight.course ? [] : map.objects.filter(o =>
+  flight.hazards = flight.course || flight.isScout ? [] : map.objects.filter(o =>
     o.kind === hazardKind && !isInactive(o) && !(o.suppressedUntil > mission.turn));
   flight.previousCamera = {...camera};
   setFleetOpen(false);
   for (const id of ['training', 'mission', 'missionSide']) ui(id).inert = true;
-  for (const id of ['flightArt', 'flightHud', 'flightControls']) ui(id).hidden = false;
+  for (const id of ['flightArt', 'flightHud']) ui(id).hidden = false;
+  ui('flightControls').hidden = flight.isScout;
+  ui('scoutOptics').hidden = !flight.isScout;
+  if (flight.isScout) updateScoutOptics(flight);
   ui('mapControls').hidden = true;
   ui('flightHeightMetric').hidden = flight.isBoat;
-  ui('flightRangeMetric').hidden = !flight.course;
-  ui('flightAction').hidden = Boolean(flight.course || flight.gear === 'scout');
-  ui('flightAction').disabled = true;
-  ui('flightKeys').textContent = 'E/Q мощность · стрелки ориентация'
-    + (ui('flightAction').hidden ? '' : ' · пробел удар');
+  ui('flightRangeMetric').hidden = !currentGate(flight);
+  ui('flightSpeedMetric').hidden = ui('flightHull').hidden = flight.isScout;
+  ui('flightKeys').textContent = flight.isScout ? 'Стрелки · камера, +/− · зум, пробел · метка'
+    : 'E/Q · мощность, стрелки · ориентация';
   ui('flightRangeLabel').textContent = flight.isBoat ? 'До буёв' : 'До кольца';
   ui('flightTitle').textContent = fleet[flight.gear].name;
   pointers.clear();
@@ -2614,27 +2707,25 @@ function beginFlight(flight) {
   viewport.scrollIntoView({block: 'start'});
   ui('endFlight').textContent = flight.course ? 'Прервать' : 'В парк';
   followFlight();
-  mapCanvas.setAttribute('aria-label', 'Ручное управление аппаратом');
+  mapCanvas.setAttribute('aria-label', flight.isScout ? 'Камера разведчика' : 'Ручное управление аппаратом');
   mapCanvas.focus({preventScroll: true});
   requestDraw();
 }
 
-function strikeFromCockpit() {
-  const f = activeFlight;
-  if (!f || f.course || f.ending || f.gear === 'scout') return;
-  const contact = aimedContact(f, map, Math.floor(motionTime() * 12) / 12);
-  if (!contact || contactActionError(f, map, mission, contact)) return;
-  endFlightView(f, 'arrived', contact.point, contact);
+function markFromCockpit() {
+  const flight = activeFlight;
+  if (!flight?.isScout) return;
+  const contact = aimedContact(flight, map, Math.floor(motionTime() * 12) / 12);
+  if (!markScoutContact(flight, contact)) return;
+  if (flight.course) finishFlight('arrived');
+  else updateScoutOptics(flight, contact);
 }
 
-function endFlightView(f, result, point, contact) {
+function endFlightView(f, result, contact) {
   const arrived = result === 'arrived';
   const obj = contact?.object;
-  const x = arrived ? point.x : f.x + Math.sin(f.heading) * 5;
-  const z = arrived ? point.z : f.z - Math.cos(f.heading) * 5;
-  const y = arrived ? point.y : f.y;
-  const impact = obj && !(f.gear === 'slow' && obj.kind === 'defense');
-  f.ending = {result, age: 0, x, y, z, burst: !arrived || Boolean(impact)};
+  const {x, y, z} = f;
+  f.ending = {result, age: 0, x, y, z, burst: !arrived || Boolean(obj)};
   f.pulse = null;
   if (f.ending.burst) {
     camera.x = x - 18 * Math.sin(f.heading);
@@ -2645,7 +2736,7 @@ function endFlightView(f, result, point, contact) {
   if (arrived && obj) {
     obj.lastKnown = contact.position;
     f.resolution = resolveSortie(map, mission, obj, f.operation);
-    if (impact) map.impactSmoke = {x, y, z, soot: 1, until: performance.now() + 14000};
+    map.impactSmoke = {x, y, z, soot: 1, until: performance.now() + 14000};
     if (obj.motion && isInactive(obj)) obj.wreck = contact.position;
     fixedObjects = map.objects.filter(o => !o.motion);
     movingObjects = map.objects.filter(o => o.motion);
@@ -2654,7 +2745,6 @@ function endFlightView(f, result, point, contact) {
   ui('flightHint').textContent = f.resolution?.result ?? (arrived ? 'Упражнение пройдено' : result);
   ui('flightHint').toggleAttribute('data-alert', !arrived);
   ui('flightControls').hidden = true;
-  ui('flightAction').hidden = true;
   ui('endFlight').textContent = 'В парк';
 }
 
@@ -2668,7 +2758,7 @@ function finishFlight(result) {
   Object.assign(camera, flight.previousCamera);
   if (!renderer) camera.top = true;
   for (const id of ['training', 'mission', 'missionSide']) ui(id).inert = false;
-  for (const id of ['flightArt', 'flightHud', 'flightControls']) ui(id).hidden = true;
+  for (const id of ['flightArt', 'flightHud', 'flightControls', 'scoutOptics']) ui(id).hidden = true;
   ui('mapControls').hidden = false;
   viewport.classList.remove('is-flying');
   updateView();
@@ -2691,7 +2781,7 @@ function finishFlight(result) {
   } else {
     const cancelled = result === 'cancelled';
     const count = flight.sightings.size;
-    const recon = count ? `${flight.isBoat ? 'Отмечено кораблей' : 'Передано разведданных'}: ${count}.` : '';
+    const recon = count ? `${flight.isBoat ? 'Обнаружено кораблей' : 'Поставлено меток'}: ${count}.` : '';
     const report = [cancelled ? 'Возврат в парк.' : result, recon].filter(Boolean).join(' ');
     refreshMission(report, cancelled && !count ? [] : advanceMission(map, mission, 1), false);
   }
@@ -2719,6 +2809,10 @@ function tickFlight(now, time) {
   }
   if (elapsed) {
     const input = readFlightInput(flight);
+    if (flight.isScout) {
+      const rate = elapsed * 1.2 / scoutZoomLevels[flight.zoomIndex];
+      turnScoutCamera(flight, input.turn * rate, input.look * rate);
+    }
     const steps = Math.ceil(elapsed * 60);
     for (let i = 0; i < steps; i++) {
       const dt = elapsed / steps;
@@ -2729,7 +2823,15 @@ function tickFlight(now, time) {
         gate = currentGate(flight);
       } else if (result) {
         followFlight();
-        endFlightView(flight, result, gate);
+        if (flight.isScout) {
+          finishFlight(result);
+          return;
+        }
+        if (result === 'impact') {
+          const object = flight.impact;
+          const {error} = strikeRestriction(map, mission, object, flight.gear);
+          endFlightView(flight, error ?? 'arrived', {object, position: objectPosition(object, time)});
+        } else endFlightView(flight, result);
         ui('flightHull').textContent = `Корпус ${flight.hull}/2`;
         return gate;
       }
@@ -2738,12 +2840,13 @@ function tickFlight(now, time) {
   followFlight();
   const contact = aimedContact(flight, map, time);
   flight.contact = contact;
-  if (flight.gear === 'scout' || flight.isBoat) scanContact(flight, contact, elapsed);
+  if (flight.isBoat) scanContact(flight, contact, elapsed);
+  if (flight.isScout) ui('markContact').disabled = !canMarkScoutContact(flight, contact);
   if (now < (flight.nextReadout ?? 0)) return gate;
   flight.nextReadout = now + 105;
   const heightAboveSurface = flight.y - flightHeightAt(map, flight.x, flight.z) - 1.8;
-  const guide = flight.course ? trainingGuidance(flight, gate) : contact?.point;
-  const rangeLabel = flight.gateNeedsApproach ? 'До точки захода' : flight.course
+  const guide = gate ? trainingGuidance(flight, gate) : contact?.point;
+  const rangeLabel = flight.gateNeedsApproach ? 'До точки захода' : gate
     ? (flight.isBoat ? 'До буёв' : 'До кольца') : 'До объекта';
   if (ui('flightRangeLabel').textContent !== rangeLabel) ui('flightRangeLabel').textContent = rangeLabel;
   ui('flightRangeMetric').hidden = !guide;
@@ -2759,23 +2862,23 @@ function tickFlight(now, time) {
   ui('flightPower').value = charge;
   ui('flightPowerText').textContent = `${charge}%`;
   ui('flightHull').textContent = `Корпус ${flight.hull}/2`;
-  const restriction = contact && flight.gear !== 'scout' && contactActionError(flight, map, mission, contact);
-  ui('flightAction').disabled = !contact || Boolean(restriction);
-  const actionLabel = flight.gear === 'slow' && contact?.object.kind === 'defense' ? 'Отвлечь' : 'Удар';
-  if (ui('flightAction').textContent !== actionLabel) ui('flightAction').textContent = actionLabel;
+  const restriction = contact && !flight.isScout && strikeRestriction(map, mission, contact.object, flight.gear).error;
   let hint;
   if (flight.noticeTime > 0) {
     hint = flight.notice;
+  } else if (flight.isScout) {
+    if (flight.course && flight.zoomIndex === 0) hint = 'Автопилот · Приблизьте учебный объект кнопкой «+».';
+    else if (!contact) hint = 'Автопилот · Перетаскивайте изображение и ищите объекты.';
+    else if (flight.sightings.has(contact.object)) hint = `${contact.object.title} · метка поставлена`;
+    else hint = `${contact.object.title} · Поставьте метку.`;
   } else if (flight.gateNeedsApproach) {
     hint = 'Створ пропущен. Вернитесь к янтарной метке для нового захода.';
   } else if (!flight.course && flight.started) {
     const target = contact?.object;
-    if (!target) hint = flight.gear === 'scout' ? 'Ищите объекты и удерживайте их в поле зрения.'
-      : flight.isBoat ? 'Осматривайте пролив. Наведите прицел на выбранный корабль.' : 'Ищите объекты и наводите прицел.';
-    else if (flight.gear === 'scout') hint = target.marked ? `${target.title} · отмечено` : 'Опознание объекта…';
+    if (!target) hint = flight.isBoat ? 'Найдите корабль и направьте БЭК в его корпус.' : 'Найдите цель и направьте аппарат в неё.';
     else if (restriction) hint = target.discovered ? `${target.title} · ${restriction}`
       : flight.isBoat ? `Силуэт корабля · ${restriction}` : restriction;
-    else hint = target.discovered ? `${target.title} · в прицеле` : 'Цель в прицеле';
+    else hint = target.discovered ? `${target.title} · курс на столкновение` : 'Доведите аппарат до цели.';
   } else if (flight.isBoat) {
     hint = flight.started ? 'Ведите катер между буями.' : 'Слева проведите вверх для хода. Справа задайте курс.';
   } else if (!flight.started) {
@@ -2789,9 +2892,44 @@ function tickFlight(now, time) {
     hint = 'Летите к кольцу на этой высоте.';
   }
   ui('flightHint').toggleAttribute('data-alert', flight.noticeTime > 0 || flight.gateNeedsApproach);
-  if (flight.course) hint = `${flight.gateIndex + 1}/${flight.course.gates.length} · ${flight.isBoat ? 'Створ' : lessonNames[flight.gateIndex]} · ${hint}`;
+  if (gate) hint = `${flight.gateIndex + 1}/${flight.course.gates.length} · ${flight.isBoat ? 'Створ' : lessonNames[flight.gateIndex]} · ${hint}`;
   if (ui('flightHint').textContent !== hint) ui('flightHint').textContent = hint;
   return gate;
+}
+
+function projectFlightPoint(frame, point, cx, cy) {
+  const dot = axis => (point.x - camera.x) * axis[0] + (point.y - camera.y) * axis[1] + (point.z - camera.z) * axis[2];
+  const depth = -dot(frame.toward);
+  const dx = dot(frame.right), dy = dot(frame.up);
+  const x = cx + dx * cx / (frame.horizontal * Math.max(depth, .22));
+  const y = cy - dy * cy / (frame.vertical * Math.max(depth, .22));
+  return {x, y, depth, dx, visible: depth > .22 && x > 22 && x < cx * 2 - 22 && y > 26 && y < cy * 2 - 26};
+}
+
+function drawReconMarkers(ctx, flight, frame, cx, cy) {
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle = '#d5f894';
+  ctx.font = '700 11px system-ui';
+  ctx.textAlign = 'center';
+  ctx.shadowColor = '#102020';
+  ctx.shadowBlur = 5;
+  for (const object of markedFlightContacts(map, flight)) {
+    const point = siteContact(map, object, object.markedPosition);
+    const {x, y, visible} = projectFlightPoint(frame, point, cx, cy);
+    if (!visible) continue;
+    const range = Math.round(Math.hypot(point.x - flight.x, point.y - flight.y, point.z - flight.z) * metersPerUnit);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 6, y - 6);
+    ctx.lineTo(x, y - 12);
+    ctx.lineTo(x + 6, y - 6);
+    ctx.closePath();
+    ctx.stroke();
+    const title = `${object.title}${object.motion ? ' · последнее наблюдение' : ''} · ${range} м`;
+    const margin = ctx.measureText(title).width / 2 + 4;
+    ctx.fillText(title, clamp(x, margin, cx * 2 - margin), y - 17);
+  }
+  ctx.restore();
 }
 
 function drawFlightOverlay(frame, gate, width, height, ratio) {
@@ -2811,6 +2949,7 @@ function drawFlightOverlay(frame, gate, width, height, ratio) {
     ctx.fillRect(0, 0, w, h);
   }
   ctx.lineWidth = 2;
+  if (!flight.ending) drawReconMarkers(ctx, flight, frame, cx, cy);
   ctx.shadowColor = '#16332d';
   ctx.shadowBlur = 3;
   ctx.strokeStyle = flight.contact && !flight.ending ? '#d5f894' : '#f1faea';
@@ -2821,17 +2960,12 @@ function drawFlightOverlay(frame, gate, width, height, ratio) {
   ctx.stroke();
   if (!flight.ending && (gate || flight.contact)) {
     const guide = gate ? trainingGuidance(flight, gate) : flight.contact.point;
-    const dot = axis => (guide.x - camera.x) * axis[0] + (guide.y - camera.y) * axis[1] + (guide.z - camera.z) * axis[2];
-    const depth = -dot(frame.toward);
-    const dx = dot(frame.right), dy = dot(frame.up);
-    const px = cx + dx * cx / (frame.horizontal * Math.max(depth, .22));
-    const py = cy - dy * cy / (frame.vertical * Math.max(depth, .22));
-    const visible = depth > .22 && px > 22 && px < w - 22 && py > 26 && py < h - 26;
+    const {x: px, y: py, depth, dx, visible} = projectFlightPoint(frame, guide, cx, cy);
     const color = flight.gateNeedsApproach ? '#ffc477' : flight.isBoat ? '#a1f6ff' : '#e1ff8e';
-    if (visible && (!flight.course || flight.gateNeedsApproach)) {
+    if (visible && (!gate || flight.gateNeedsApproach)) {
       ctx.strokeStyle = color;
       ctx.translate(px, py);
-      if (flight.course) {
+      if (gate) {
         ctx.rotate(pi / 4);
         ctx.strokeRect(-7, -7, 14, 14);
       } else {
@@ -2844,7 +2978,10 @@ function drawFlightOverlay(frame, gate, width, height, ratio) {
         }
         ctx.stroke();
         const target = flight.contact.object;
-        if ((flight.gear === 'scout' && !target.marked) || (flight.isBoat && !target.discovered)) {
+        if (flight.isScout && flight.sightings.has(target)) {
+          ctx.fillStyle = color;
+          ctx.fillRect(-3, -3, 6, 6);
+        } else if (flight.isBoat && !target.discovered) {
           ctx.fillStyle = color;
           ctx.fillRect(-size, size + 5, 2 * size * clamp(flight.scanTime / contactScanTime, 0, 1), 2);
         }
@@ -2878,22 +3015,19 @@ function groupedFaces(data) {
 }
 
 let canvasTerrain, canvasSites, canvasMoving;
-function drawCanvasFlight(ctx, frame, width, height, effects, time) {
+function drawCanvasFlight(ctx, frame, width, height, effects) {
   if (!canvasTerrain) canvasTerrain = groupedFaces(makeGeometry(map, true));
   if (!canvasSites) canvasSites = groupedFaces(makeMissionGeometry(map, fixedObjects, 0, map.fixedSolids));
-  if (!training && (!canvasMoving || time !== canvasMoving.time)) {
-    canvasMoving = groupedFaces(makeMissionGeometry(map, movingObjects, time, map.movingSolids));
-    canvasMoving.time = time;
-  }
   const queue = [];
   const depthAt = (x, y, z) => -x * frame.toward[0] - y * frame.toward[1] - z * frame.toward[2];
-  const batches = [canvasTerrain, canvasSites, ...(training ? [] : [canvasMoving]), groupedFaces(effects)];
+  const batches = [canvasTerrain, canvasSites, ...(canvasMoving ? [canvasMoving] : []), groupedFaces(effects)];
   for (const {data, groups} of batches) {
     for (const group of groups.values()) {
       const gx = group.x - camera.x, gz = group.z - camera.z;
       const depth = depthAt(gx, 10 - camera.y, gz);
       const side = gx * frame.right[0] + (10 - camera.y) * frame.right[1] + gz * frame.right[2];
-      if (Math.hypot(gx, gz) > 260 || depth < -60 || Math.abs(side) > (depth + 60) * frame.horizontal + 60) continue;
+      if (Math.hypot(gx, gz) > (frame.vertical < .4 || camera.y > flightCeiling ? 650 : 260)
+          || depth < -60 || Math.abs(side) > (depth + 60) * frame.horizontal + 60) continue;
       for (const face of group.faces) {
         const points = [];
         for (let k = face.i; k < face.i + 30; k += 10) {
@@ -2932,6 +3066,14 @@ function drawCanvasFlight(ctx, frame, width, height, effects, time) {
   }
 }
 
+function updateMovingGeometry(tick) {
+  if (training || tick === movingFrame || (!renderer && !activeFlight)) return;
+  const data = makeMissionGeometry(map, movingObjects, tick / 12, map.movingSolids, !activeFlight);
+  if (renderer) renderer.setMoving(data);
+  else canvasMoving = groupedFaces(data);
+  movingFrame = tick;
+}
+
 function requestDraw() {
   if (scheduled) return;
   scheduled = true;
@@ -2941,7 +3083,9 @@ function requestDraw() {
     const ratio = Math.min(devicePixelRatio || 1, activeFlight ? 1.35 : 1.75);
     const time = motionTime();
     const tick = Math.floor(time * 12);
+    updateMovingGeometry(tick);
     const gate = tickFlight(now, tick / 12) ?? (previewFlight && currentGate(previewFlight));
+    updateMovingGeometry(tick);
     const flight = activeFlight ?? previewFlight;
     const width = Math.round(mapCanvas.clientWidth * ratio);
     const height = Math.round(mapCanvas.clientHeight * ratio);
@@ -2950,15 +3094,12 @@ function requestDraw() {
     if (mapCanvas.height !== height) mapCanvas.height = height;
     const frame = flight ? cockpitFrame(flight, width / height) : cameraFrame(camera, width / height);
     if (renderer) {
-      if (!training && tick !== movingFrame) {
-        renderer.setMoving(makeMissionGeometry(map, movingObjects, tick / 12, map.movingSolids, !flight));
-      }
       renderer.setFlight(flight ? makeFlightGeometry(flight, gate, frame) : new Float32Array());
       const sources = isInactive(map.refinery) ? [] : exhaust;
       const smoke = !training && map.impactSmoke?.until > now ? [...sources, map.impactSmoke] : sources;
       renderer.draw(camera, frame, width, height, smoke, time, training);
     } else if (flight) {
-      drawCanvasFlight(mapCanvas.getContext('2d'), frame, width, height, makeFlightGeometry(flight, gate, frame), tick / 12);
+      drawCanvasFlight(mapCanvas.getContext('2d'), frame, width, height, makeFlightGeometry(flight, gate, frame));
     } else {
       const context = mapCanvas.getContext('2d');
       const scale = height / (2 * frame.vertical);
@@ -2967,7 +3108,6 @@ function requestDraw() {
       context.drawImage(plan, width / 2 - (extent + camera.x) * scale, height / 2 - (extent + camera.z) * scale,
         span * scale, span * scale);
     }
-    movingFrame = tick;
     if (activeFlight) drawFlightOverlay(frame, gate, width, height, ratio);
     else if (!training && !flight) drawPins(frame, mapCanvas.clientWidth, mapCanvas.clientHeight);
     if (flight && !activeFlight && previewFrames<3) {
@@ -3030,7 +3170,13 @@ function bindCameraInput() {
     mapCanvas.addEventListener(type, event => pointers.delete(event.pointerId));
   }
   mapCanvas.addEventListener('wheel', event => {
-    if (activeFlight) return;
+    if (activeFlight) {
+      if (activeFlight.isScout && event.deltaY) {
+        event.preventDefault();
+        zoomScout(-Math.sign(event.deltaY));
+      }
+      return;
+    }
     event.preventDefault();
     adjustZoom(Math.exp(-clamp(event.deltaY, -100, 100) * .0035));
   }, {passive: false});
@@ -3077,6 +3223,13 @@ function applyTouch(e, start) {
 }
 viewport.addEventListener('pointerdown', e => {
   if (!activeFlight || activeFlight.ending || e.target.closest('button')) return;
+  if (activeFlight.isScout) {
+    if (scoutDrag || e.target.closest('#scoutOptics')) return;
+    e.preventDefault();
+    viewport.setPointerCapture(e.pointerId);
+    scoutDrag = {id: e.pointerId, x: e.clientX, y: e.clientY};
+    return;
+  }
   const rect=viewport.getBoundingClientRect();
   const powerSide=e.clientX < rect.left+rect.width/2;
   if ([...touchOwners.values()].some(t=>t.powerSide===powerSide)) return;
@@ -3092,10 +3245,17 @@ viewport.addEventListener('pointerdown', e => {
   zone.classList.add('pressed');
 });
 viewport.addEventListener('pointermove',e=>{
+  if (activeFlight?.isScout && scoutDrag?.id === e.pointerId) {
+    const scale = .005 / scoutZoomLevels[activeFlight.zoomIndex];
+    turnScoutCamera(activeFlight, (e.clientX - scoutDrag.x) * scale, (scoutDrag.y - e.clientY) * scale);
+    Object.assign(scoutDrag, {x: e.clientX, y: e.clientY});
+    return;
+  }
   const start=touchOwners.get(e.pointerId);
   if(start && activeFlight && !activeFlight.ending) applyTouch(e,start);
 });
 for(const type of ['pointerup','pointercancel','lostpointercapture']) viewport.addEventListener(type,e=>{
+  if (scoutDrag?.id === e.pointerId) scoutDrag = undefined;
   const start=touchOwners.get(e.pointerId);
   if(!start) return;
   if(type==='pointerup' && start.powerSide && activeFlight && !activeFlight.ending) applyTouch(e,start);
@@ -3109,9 +3269,12 @@ document.addEventListener('keydown', event => {
   if (!activeFlight) return;
   if (event.code === 'Escape') {
     finishFlight('cancelled');
-  } else if (event.code === 'Space' && !activeFlight.course && activeFlight.gear !== 'scout' && event.target !== ui('endFlight')) {
+  } else if (activeFlight.isScout && ['+', '=', '-', '−'].includes(event.key)) {
     event.preventDefault();
-    if (!event.repeat) strikeFromCockpit();
+    if (!event.repeat) zoomScout(event.key === '+' || event.key === '=' ? 1 : -1);
+  } else if (event.code === 'Space' && activeFlight.isScout && !event.target.closest('button')) {
+    event.preventDefault();
+    if (!event.repeat) markFromCockpit();
   } else if (flightKeys.has(event.code)) {
     event.preventDefault();
     heldFlightKeys.add(event.code);
@@ -3124,7 +3287,9 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('blur', resetFlightInput);
 ui('endFlight').addEventListener('click', () => finishFlight('cancelled'));
-ui('flightAction').addEventListener('click', strikeFromCockpit);
+ui('scoutFarther').addEventListener('click', () => zoomScout(-1));
+ui('scoutCloser').addEventListener('click', () => zoomScout(1));
+ui('markContact').addEventListener('click', markFromCockpit);
 
 ui('plus').addEventListener('click', () => adjustZoom(1.2));
 ui('minus').addEventListener('click', () => adjustZoom(1 / 1.2));
@@ -3184,7 +3349,7 @@ ui('startMission').addEventListener('click', () => {
   ui('briefToggle').hidden = ui('sectorDock').hidden = false;
   Object.assign(camera, defaults, {top: !renderer});
   setFleetOpen(false);
-  renderMission('Найдите объекты с воздуха или с воды. Разведчик передаёт их координаты.');
+  renderMission('Отметьте цели камерой разведчика. Метки будут видны в следующих вылетах.');
   prepareSortie();
   refreshIntel();
   redrawObjects();

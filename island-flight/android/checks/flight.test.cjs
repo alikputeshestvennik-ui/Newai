@@ -9,15 +9,19 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
 const script = html.split('<script>')[1].split('</script>')[0];
 new vm.Script(script);
-const game = vm.runInNewContext(`${script.slice(0, script.indexOf('function addSolid'))}
+const game = vm.runInNewContext(`${script.slice(0, script.indexOf('const defaults ='))}
 ${script.slice(script.indexOf('function flightStick'), script.indexOf('function placeStick'))}
-${script.slice(script.indexOf('function addSolid'), script.indexOf('function meshBuilder'))}
 ({createMap, trainingCourse, createFlight, currentGate, stepFlight, crossedTrainingGate, trainingGuidance,
   approachTrainingGate, gateRadius, gateTolerance, lessonNames, fleet, flightStick, stepThrottle,
-  createMission, missionSortie, aimedContact, scanContact, contactActionError, siteContact, objectPosition,
-  resolveSortie, addSolid})`, {
+  createMission, missionSortie, aimedContact, scanContact, canMarkScoutContact, markScoutContact, markedFlightContacts,
+  siteContact, objectPosition, resolveSortie, strikeRestriction, addSolid, makeMissionGeometry, cockpitFrame,
+  scoutZoomLevels, flightCeiling})`, {
+  reducedMotion: {matches: false},
   document: {querySelector() { return null; }}
 });
+
+const manualGears = Object.keys(game.fleet).filter(gear => gear !== 'scout');
+const neutral = {turn: 0, look: 0, powerStep: 0};
 
 function courseFlight(isBoat = false) {
   const start = {x: 0, y: 20, z: 100};
@@ -71,7 +75,7 @@ test('throttle stays absolute on re-grab and steering has a circular range', () 
 test('the centers of all eight waypoints are above terrain or in water', () => {
   for (const seed of [48721, 17, 311, 209509]) {
     const map = game.createMap(seed);
-    for (const gear of Object.keys(game.fleet)) {
+    for (const gear of manualGears) {
       const route = game.trainingCourse(map, gear);
       assert.equal(route.gates.length, game.lessonNames.length);
       let origin = route.start;
@@ -85,10 +89,10 @@ test('the centers of all eight waypoints are above terrain or in water', () => {
   }
 });
 
-test('all five training courses can be flown using the normal physics and gate checks', () => {
+test('all four manual training courses use the normal physics and gate checks', () => {
   const map = game.createMap(48721);
   const clamp = (value, max) => Math.min(max, Math.max(-max, value));
-  for (const gear of Object.keys(game.fleet)) {
+  for (const gear of manualGears) {
     const route = game.trainingCourse(map, gear);
     const flight = game.createFlight(map, gear, route);
     const dt = 1 / 30;
@@ -130,17 +134,16 @@ test('the boat starts in open water without a waypoint or a selected ship', () =
   }
 });
 
-test('the boat can sight either ship without reconnaissance and act only up close', () => {
+test('the boat can sight either ship without leaving a reconnaissance marker', () => {
   const map = {ground: () => -12, objects: [
     {kind: 'ship', title: 'Первый корабль', x: .5, z: -48, bearing: 0},
     {kind: 'ship', title: 'Второй корабль', x: 30, z: -48, bearing: 0},
     {kind: 'gun', x: 0, z: -22, bearing: 0}
   ]};
-  const mission = game.createMission(map);
+  game.createMission(map);
   const boat = {gear: 'boat', isBoat: true, started: true, x: 0, y: 1.4, z: 0, heading: 0, pitch: 0, sightings: new Set()};
   const distant = game.aimedContact(boat, map, 0);
   assert.equal(distant.object, map.objects[0]);
-  assert.ok(game.contactActionError(boat, map, mission, distant));
   game.scanContact(boat, distant, .35);
   assert.equal(distant.object.discovered, undefined);
   game.scanContact(boat, undefined, .35);
@@ -156,25 +159,63 @@ test('the boat can sight either ship without reconnaissance and act only up clos
   Object.assign(boat, {x: 30, z: -27, heading: 0});
   const near = game.aimedContact(boat, map, 0);
   assert.equal(near.object, map.objects[1]);
-  assert.equal(game.contactActionError(boat, map, mission, near), undefined);
-  mission.gear = 'boat';
-  game.resolveSortie(map, mission, near.object, game.missionSortie(map, mission));
-  assert.equal(near.object.health, 1);
-  assert.equal(distant.object.health, 2);
 });
 
-test('the scout marks ships, and the boat still has to see the ship to act', () => {
+test('the scout uses a fixed high course and independent optics up to 20×', () => {
+  const map = game.createMap(48721);
+  const scout = game.createFlight(map, 'scout');
+  const start = {...scout};
+  const wide = game.cockpitFrame(scout, 16 / 9);
+  scout.zoomIndex = game.scoutZoomLevels.length - 1;
+  scout.cameraYaw -= .5;
+  scout.cameraPitch -= .2;
+  const narrow = game.cockpitFrame(scout, 16 / 9);
+  assert.equal(wide.vertical / narrow.vertical, 20);
+  assert.notDeepEqual(narrow.toward, wide.toward);
+  assert.ok(scout.y > game.flightCeiling * 2);
+  assert.equal(game.stepFlight(scout, map, undefined, {turn: 1, look: -1, powerStep: 1}, 1), undefined);
+  assert.equal(scout.started, true);
+  assert.equal(scout.heading, start.heading);
+  assert.equal(scout.y, start.y);
+  assert.equal(scout.z, start.z);
+  assert.equal(scout.x, start.x + scout.profile.speed);
+  assert.equal(scout.power, start.power);
+});
+
+test('scout training teaches zoom and manual marking without changing campaign contacts', () => {
+  const map = game.createMap(48721);
+  game.createMission(map);
+  const route = game.trainingCourse(map, 'scout');
+  const scout = game.createFlight(map, 'scout', route);
+  assert.equal(game.currentGate(scout), undefined);
+  const sighting = game.aimedContact(scout, map, 0);
+  assert.equal(sighting.object, route.target);
+  assert.equal(game.markScoutContact(scout, sighting), false);
+  game.stepFlight(scout, map, undefined, neutral, 2);
+  scout.zoomIndex = 1;
+  assert.equal(game.markScoutContact(scout, game.aimedContact(scout, map, 0)), true);
+  assert.equal(route.target.marked, undefined);
+});
+
+test('scout marks persist into other sorties and a ship marker stays at its observed position', () => {
   const ship = {kind: 'ship', title: 'Патрульный корабль', x: 0, z: -20, bearing: 0,
-    motion: {radius: 3, phase: 0, period: 40}};
-  const map = {ground: () => -12, objects: [ship], fixedSolids: new Map()};
-  const mission = game.createMission(map);
-  const scout = {gear: 'scout', started: true, x: 0, y: 28, z: 50, heading: 0,
-    pitch: -.37, sightings: new Set()};
+    motion: {radius: 3, phase: 0, period: 40}, variant: 1};
+  const map = {ground: () => -12, objects: [ship], fixedSolids: new Map(), bridges: [{bearing: 0}]};
+  game.createMission(map);
+  const scout = game.createFlight(map, 'scout');
+  const position = game.objectPosition(ship, 0);
+  Object.assign(scout, {x: position.x, z: 50, cameraYaw: 0, zoomIndex: 3,
+    cameraPitch: Math.atan2(1.2 - scout.y - .25, 50 - position.z)});
   const sighting = game.aimedContact(scout, map, 0);
   assert.equal(sighting.object, ship);
-  game.scanContact(scout, sighting, .7);
+  assert.equal(ship.marked, undefined);
+  assert.equal(game.markedFlightContacts(map, {gear: 'boat'}).length, 0);
+  assert.equal(game.markScoutContact(scout, sighting), true);
+  assert.equal(game.markScoutContact(scout, sighting), false);
   assert.equal(ship.marked, true);
-  assert.equal(ship.lastKnown, sighting.position);
+  assert.equal(ship.markedPosition, sighting.position);
+  assert.equal(game.markedFlightContacts(map, {gear: 'jet'})[0], ship);
+  assert.equal(game.markedFlightContacts(map, scout).length, 0);
 
   const boat = {gear: 'boat', isBoat: true, started: true, x: 0, y: 1.4, z: 0, heading: 0, pitch: 0};
   game.addSolid(map.fixedSolids, 0, 0, -10, 10, 5, 4, 0);
@@ -182,8 +223,44 @@ test('the scout marks ships, and the boat still has to see the ship to act', () 
   map.fixedSolids.clear();
   const contact = game.aimedContact(boat, map, 10);
   assert.equal(contact.object, ship);
-  assert.notEqual(contact.position.z, ship.lastKnown.z);
-  mission.gear = 'boat';
-  game.resolveSortie(map, mission, contact.object, game.missionSortie(map, mission));
-  assert.equal(ship.health, 0);
+  boat.sightings = new Set();
+  game.scanContact(boat, contact, 1);
+  assert.equal(ship.lastKnown, contact.position);
+  assert.equal(ship.markedPosition, sighting.position);
+  ship.health = 0;
+  assert.equal(game.markedFlightContacts(map, boat).length, 0);
+});
+
+test('each attack craft registers a hit only on physical contact with the world geometry', () => {
+  const cases = [['fpv', 'defense'], ['slow', 'station'], ['jet', 'command'], ['boat', 'ship']];
+  const {landType} = game.createMap(48721);
+  for (const [gear, kind] of cases) {
+    const object = {kind, x: 0, z: -50, bearing: 0, variant: 1, state: 'active'};
+    if (kind === 'ship') object.motion = {radius: 4, phase: 0, period: 32};
+    const map = {landType, ground: () => kind === 'ship' ? -12 : 0, objects: [object], bridges: [{bearing: 0}]};
+    const mission = game.createMission(map);
+    mission.wave = 3;
+    mission.gear = gear;
+    const solids = new Map();
+    if (kind === 'ship') map.movingSolids = solids;
+    else map.fixedSolids = solids;
+    map.lights = [];
+    game.makeMissionGeometry(map, [object], 8, solids);
+    const position = game.objectPosition(object, 8);
+    const flight = game.createFlight(map, gear);
+    Object.assign(flight, {x: position.x - (kind === 'defense' ? .65 : 0), z: position.z + 17,
+      y: gear === 'boat' ? 1.4 : kind === 'defense' ? 1.95 : 2.5,
+      heading: 0, started: true, launchY: null, power: 1});
+    assert.equal(game.stepFlight(flight, map, undefined, neutral, 1 / 60), undefined, gear);
+    const unmarked = object.marked;
+    let result;
+    for (let frame = 0; frame < 200 && !result; frame++) result = game.stepFlight(flight, map, undefined, neutral, 1 / 60);
+    assert.equal(result, 'impact', gear);
+    assert.equal(flight.impact, object);
+    assert.equal(unmarked, undefined);
+    assert.equal(game.strikeRestriction(map, mission, object, gear).error, undefined);
+    game.resolveSortie(map, mission, flight.impact, game.missionSortie(map, mission));
+    if (kind === 'command') assert.equal(mission.victory, 'clear');
+    else assert.ok(object.health <= 1);
+  }
 });
