@@ -11,9 +11,11 @@ const script = html.split('<script>')[1].split('</script>')[0];
 new vm.Script(script);
 const game = vm.runInNewContext(`${script.slice(0, script.indexOf('function addSolid'))}
 ${script.slice(script.indexOf('function flightStick'), script.indexOf('function placeStick'))}
-${script.slice(script.indexOf('function touchesSolid'), script.indexOf('function meshBuilder'))}
+${script.slice(script.indexOf('function addSolid'), script.indexOf('function meshBuilder'))}
 ({createMap, trainingCourse, createFlight, currentGate, stepFlight, crossedTrainingGate, trainingGuidance,
-  approachTrainingGate, gateRadius, gateTolerance, lessonNames, fleet, flightStick, stepThrottle})`, {
+  approachTrainingGate, gateRadius, gateTolerance, lessonNames, fleet, flightStick, stepThrottle,
+  createMission, missionSortie, aimedContact, scanContact, contactActionError, siteContact, objectPosition,
+  resolveSortie, addSolid})`, {
   document: {querySelector() { return null; }}
 });
 
@@ -106,4 +108,82 @@ test('all five training courses can be flown using the normal physics and gate c
     }
     assert.equal(flight.gateIndex, route.gates.length, gear);
   }
+});
+
+test('the boat starts in open water without a waypoint or a selected ship', () => {
+  for (const seed of [48721, 17, 311, 209509]) {
+    const map = game.createMap(seed);
+    game.createMission(map);
+    const boat = game.createFlight(map, 'boat');
+    assert.equal(game.currentGate(boat), undefined);
+    assert.ok(map.ground(boat.x, boat.z) < 0);
+    for (const ship of map.objects.filter(object => object.kind === 'ship')) {
+      assert.equal(ship.discovered, undefined);
+      assert.ok(Math.hypot(boat.x - ship.x, boat.z - ship.z) > 64);
+      for (let time = 0; time < 90; time += .5) {
+        const position = game.objectPosition(ship, time);
+        const contact = game.siteContact(map, ship, position);
+        assert.ok(map.ground(contact.x, contact.z) < 0);
+        assert.equal(contact.y, 1.2);
+      }
+    }
+  }
+});
+
+test('the boat can sight either ship without reconnaissance and act only up close', () => {
+  const map = {ground: () => -12, objects: [
+    {kind: 'ship', title: 'Первый корабль', x: .5, z: -48, bearing: 0},
+    {kind: 'ship', title: 'Второй корабль', x: 30, z: -48, bearing: 0},
+    {kind: 'gun', x: 0, z: -22, bearing: 0}
+  ]};
+  const mission = game.createMission(map);
+  const boat = {gear: 'boat', isBoat: true, started: true, x: 0, y: 1.4, z: 0, heading: 0, pitch: 0, sightings: new Set()};
+  const distant = game.aimedContact(boat, map, 0);
+  assert.equal(distant.object, map.objects[0]);
+  assert.ok(game.contactActionError(boat, map, mission, distant));
+  game.scanContact(boat, distant, .35);
+  assert.equal(distant.object.discovered, undefined);
+  game.scanContact(boat, undefined, .35);
+  game.scanContact(boat, distant, .35);
+  assert.equal(distant.object.discovered, undefined);
+  game.scanContact(boat, distant, .35);
+  assert.equal(distant.object.discovered, true);
+  assert.equal(distant.object.marked, undefined);
+  assert.equal(boat.sightings.size, 1);
+
+  boat.heading = Math.atan2(30, 48);
+  assert.equal(game.aimedContact(boat, map, 0).object, map.objects[1]);
+  Object.assign(boat, {x: 30, z: -27, heading: 0});
+  const near = game.aimedContact(boat, map, 0);
+  assert.equal(near.object, map.objects[1]);
+  assert.equal(game.contactActionError(boat, map, mission, near), undefined);
+  mission.gear = 'boat';
+  game.resolveSortie(map, mission, near.object, game.missionSortie(map, mission));
+  assert.equal(near.object.health, 1);
+  assert.equal(distant.object.health, 2);
+});
+
+test('the scout marks ships, and the boat still has to see the ship to act', () => {
+  const ship = {kind: 'ship', title: 'Патрульный корабль', x: 0, z: -20, bearing: 0,
+    motion: {radius: 3, phase: 0, period: 40}};
+  const map = {ground: () => -12, objects: [ship], fixedSolids: new Map()};
+  const mission = game.createMission(map);
+  const scout = {gear: 'scout', started: true, x: 0, y: 28, z: 50, heading: 0,
+    pitch: -.37, sightings: new Set()};
+  const sighting = game.aimedContact(scout, map, 0);
+  assert.equal(sighting.object, ship);
+  game.scanContact(scout, sighting, .7);
+  assert.equal(ship.marked, true);
+  assert.equal(ship.lastKnown, sighting.position);
+
+  const boat = {gear: 'boat', isBoat: true, started: true, x: 0, y: 1.4, z: 0, heading: 0, pitch: 0};
+  game.addSolid(map.fixedSolids, 0, 0, -10, 10, 5, 4, 0);
+  assert.equal(game.aimedContact(boat, map, 10), undefined);
+  map.fixedSolids.clear();
+  const contact = game.aimedContact(boat, map, 10);
+  assert.equal(contact.object, ship);
+  assert.notEqual(contact.position.z, ship.lastKnown.z);
+  mission.gear = 'boat';
+  game.resolveSortie(map, mission, contact.object, game.missionSortie(map, mission));
+  assert.equal(ship.health, 0);
 });

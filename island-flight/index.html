@@ -120,8 +120,11 @@ body{overflow:hidden}.top,.intro,.side,.zoom,.mapnote,#pins,#closeObject{display
 .training{display:grid;max-width:85vw;gap:12px}.training h1{font-size:clamp(23px,4vw,42px);margin:4px 0 7px;font-weight:670}
 .training .training-progress,#sectorDock label{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:#e2f5bb}
 .training-actions .mission-step,.object-actions button{font-size:14px;min-height:40px;padding:7px 16px}
-#sectorDock{bottom:110px;display:grid;gap:6px;width:min(320px,78vw)}.object-card{width:min(460px,86vw);min-height:76px}
-.object-card h2,.object-defense{display:none}.object-status{color:white}.object-actions button{background:var(--lime);color:#18231a}
+#sectorDock{display:grid;gap:6px;width:min(360px,78vw)}#sectorDock p{margin:0 0 6px;color:#fff}
+#sectorDock button{justify-self:start}.object-card{position:static;width:auto;min-height:0;margin:8px 0}
+.object-status{color:white}.object-actions button{background:var(--lime);color:#18231a}
+#flightAction{position:absolute;right:0;top:61px;min-width:80px;touch-action:manipulation}
+#flightAction:not(:disabled){border-color:var(--lime);color:var(--lime)}
 #briefToggle{position:absolute;right:18px;top:15px}.mission{display:none;position:absolute;top:65px;right:18px;z-index:5;width:min(465px,85vw);background:#101e20f5;max-height:72dvh;overflow:auto}
 body.briefing .mission{display:block}
 .flight-controls{inset:0;z-index:2;display:flex;gap:0}
@@ -154,6 +157,9 @@ body.briefing .mission{display:block}
       <div id="isolateGoal"><h2>Изоляция острова</h2><progress id="isolateProgress" aria-label="Изоляция острова"></progress><p id="isolateDetail"></p></div>
       <div class="mission-logistics"><h2>Поддержка с материка</h2><p id="supportDetail"></p><button class="mission-step" type="button" id="advanceTurn">Пропустить ход</button> <button class="mission-step" type="button" id="restartMission" hidden>Начать заново</button></div>
     </div>
+    <canvas id="mini" class="minimap" width="320" height="280" role="img" aria-label="Схема района с обнаруженными объектами. Север вверху."></canvas>
+    <label for="sectorSelect">Разведданные</label>
+    <select id="sectorSelect" class="object-filter"></select>
     <p id="missionReport" role="status"></p>
   </section>
   <div class="layout" id="layout" data-training>
@@ -164,7 +170,7 @@ body.briefing .mission{display:block}
         <div class="flight-readout">
           <h2 id="flightTitle"></h2>
           <dl class="flight-metrics">
-            <div><dt id="flightRangeLabel">До кольца</dt><dd id="flightRange"></dd></div>
+            <div id="flightRangeMetric"><dt id="flightRangeLabel">До кольца</dt><dd id="flightRange"></dd></div>
             <div id="flightHeightMetric"><dt>Высота</dt><dd id="flightHeight"></dd></div>
             <div><dt>Мощность</dt><dd id="flightSpeed"></dd></div>
           </dl>
@@ -174,6 +180,7 @@ body.briefing .mission{display:block}
           <p class="flight-instruction" id="flightKeys">WASD / стрелки · E вверх, Q вниз</p>
         </div>
         <button type="button" id="endFlight">Прервать</button>
+        <button type="button" id="flightAction" disabled hidden>Удар</button>
       </section>
       <div class="flight-controls" id="flightControls" hidden>
         <div class="touchZone" id="powerZone" aria-label="Мощность"><div class="pad"><i></i></div></div>
@@ -188,11 +195,12 @@ body.briefing .mission{display:block}
           <p class="fleet-status" id="fleetStatus"></p>
         </div>
       </div>
-      <div id="sectorDock" hidden><label for="sectorSelect">Задание на вылет</label><select id="sectorSelect" class="object-filter"></select></div>
+      <div id="sectorDock" hidden><p id="sortieSummary"></p><button class="mission-step" type="button" id="startSortie">Начать вылет</button></div>
       <section class="object-card" id="objectCard" aria-labelledby="objectTitle" hidden>
         <button class="object-close" id="closeObject" type="button" aria-label="Закрыть карточку">×</button>
         <h2 id="objectTitle"></h2>
         <p class="object-status" id="objectStatus" role="status"></p>
+        <p class="object-status" id="objectPosition"></p>
         <div class="object-defense" id="objectDefense" aria-hidden="true" hidden></div>
         <div class="object-actions" id="objectActions"></div>
         <p class="object-status" id="objectFeedback" hidden></p>
@@ -203,7 +211,6 @@ body.briefing .mission{display:block}
     </section>
     <aside class="side" id="missionSide" aria-label="Мини-карта и условные обозначения" hidden>
       <h2>Схема района</h2>
-      <canvas id="mini" class="minimap" width="320" height="280" role="img" aria-label="Схема района с мостами, НПЗ и передвижными целями. Север вверху."></canvas>
       <p class="caption" id="miniCaption"></p>
       <ul class="legend">
         <li><i style="--swatch:#e1b98e"></i>Города <strong id="cities"></strong></li>
@@ -533,10 +540,10 @@ function objectPosition(object, time) {
 
 const fleet = {
   fpv: {name: 'FPV', purpose: 'ПВО, РЭБ и береговые расчёты.'},
-  scout: {name: 'Разведчик', purpose: 'Отмечает военные цели для усиленного удара.'},
+  scout: {name: 'Разведчик', purpose: 'Опознаёт объекты по курсу, передаёт координаты и усиливает удар по отмеченным целям.'},
   slow: {name: 'Ударный', purpose: 'Инфраструктура и временное отвлечение ПВО.'},
   jet: {name: 'Реактивный', purpose: 'Военные цели и арочный мост.'},
-  boat: {name: 'БЭК', purpose: 'Безэкипажный катер для поражения кораблей.'}
+  boat: {name: 'БЭК', purpose: 'Осматривайте пролив с воды, выбирайте корабль и сближайтесь для удара. Метки разведчика показывают последние замеченные позиции.'}
 };
 const targetRules = {
   energy: {gear: 'slow', health: 1, role: 'power'},
@@ -607,29 +614,23 @@ function shorePressure(map) {
   return map.objects.filter(object => object.kind === 'gun' && !isInactive(object)).length;
 }
 
-function sortie(map, mission, object) {
+function strikeRestriction(map, mission, object, gear) {
   if (mission.victory || isInactive(object)) return {error: 'Цель недоступна.'};
-  const {gear} = mission;
   const rule = targetRules[object.kind];
-  let action = 'Начать вылет';
-  if (gear === 'scout' && isMilitaryTarget(object)) {
-    action = 'Вылет на разведку';
-    if (object.marked) return {error: 'Цель уже отмечена.'};
-  } else if (gear === 'slow' && object.kind === 'defense') {
-    action = 'Вылет для отвлечения ПВО';
+  if (gear === 'slow' && object.kind === 'defense') {
     if (object.suppressedUntil > mission.turn) return {error: 'ПВО уже отвлечена.'};
   } else if (gear !== rule.gear) {
     return {error: `Для этой цели нужен ${fleet[rule.gear].name}.`};
   }
-  if (object.kind === 'command') {
-    if (missionGoals(map, mission).fullLeft) return {error: 'Остались военные цели или подкрепления.'};
-    action = 'Вылет к центру';
+  if (object.kind === 'command' && missionGoals(map, mission).fullLeft) {
+    return {error: 'Остались военные цели или подкрепления.'};
   }
-  const pressure = gear === 'fpv' || gear === 'boat' ? 0 : launchPressure(map, mission);
-  if (pressure >= 4) return {error: 'ПВО и РЭБ блокируют запуск.'};
-  const shore = gear === 'boat' ? shorePressure(map) : 0;
-  if (gear === 'boat') action = 'Управлять БЭК';
-  return {action, turns: 1 + Number(pressure > 0 || shore > 0)};
+  return {};
+}
+
+function missionSortie(map, mission) {
+  const pressure = mission.gear === 'boat' ? shorePressure(map) : launchPressure(map, mission);
+  return {turns: 1 + Number(pressure > 0 && !['fpv', 'scout'].includes(mission.gear))};
 }
 
 function advanceMission(map, mission, turns) {
@@ -670,10 +671,8 @@ function resolveSortie(map, mission, object, operation) {
   const {turns} = operation;
   const launchEvents = advanceMission(map, mission, turns - 1);
   let result;
-  if (gear === 'scout') {
-    object.marked = true;
-    result = 'Цель отмечена.';
-  } else if (object.kind === 'refinery') {
+  object.discovered = true;
+  if (object.kind === 'refinery') {
     object.state = 'offline';
     const budgetLoss = Math.min(mission.budget, refineryCost);
     mission.budget -= budgetLoss;
@@ -708,6 +707,9 @@ const flightProfiles = {
 const flightCeiling = 84;
 const gateRadius = 14;
 const gateTolerance = 7;
+const boatSightRange = 64;
+const boatActionRange = 24;
+const contactScanTime = .7;
 const flightHeightAt = (map, x, z) => Math.max(0, map.ground(x, z));
 
 function waterPoint(map, bearing) {
@@ -736,32 +738,101 @@ function trainingCourse(map, gear) {
   return {start, gates};
 }
 
-// Each sector has a game checkpoint in the open channel.
-function sectorCheckpoint(map, object, isBoat) {
-  const bearing = Math.atan2(object.z, object.x) + .17;
-  return {...waterPoint(map, bearing), y: isBoat ? 1.4 : 43, bearing};
-}
-
-function createFlight(map, gear, course, object, operation) {
+function createFlight(map, gear, course, operation) {
   const isBoat = gear === 'boat';
   const profile = flightProfiles[gear];
-  const checkpoint = object && sectorCheckpoint(map, object, isBoat);
-  const aim = course?.gates[0] ?? checkpoint;
-  const start = course?.start ?? (isBoat ? waterPoint(map, aim.bearing - .8)
-    : {x: aim.x > 0 ? -extent + 48 : extent - 48, z: aim.z > 0 ? -extent + 50 : extent - 50});
+  const bearing = map.bridges[0].bearing + 2.7;
+  const aim = course?.gates[0] ?? (isBoat ? waterPoint(map, bearing + .2) : {x: 0, z: 0});
+  const start = course?.start ?? (isBoat ? waterPoint(map, bearing) : {x: -extent + 48, z: extent - 50});
   const {x, z} = start;
   return {
-    gear, isBoat, object, operation, course, checkpoint,
-    boatGates: !course && isBoat ? [.2,.4,.6].map(d=>({...waterPoint(map,aim.bearing-.8+d),y:1.4})) : [], gateIndex: 0, gateNeedsApproach: false, profile,
+    gear, isBoat, operation, course, gateIndex: 0, gateNeedsApproach: false, profile,
     x, z, y: isBoat ? 1.4 : flightHeightAt(map, x, z) + 2.2,
     vx: 0, vy: 0, vz: 0, started: false, fuel: profile.endurance, power: 0, lookPitch: 0,
     heading: Math.atan2(aim.x - x, z - aim.z), turnRate: 0, bank: 0, pitch: 0,
-    hull: 2, pulse: null, pulseDelay: 7, passes: 0, hitFlash: 0, notice: '', noticeTime: 0
+    hull: 2, pulse: null, pulseDelay: 3.5, passes: 0, hitFlash: 0, notice: '', noticeTime: 0,
+    scanTime: 0, sightings: new Set()
   };
 }
 
 function currentGate(flight) {
-  return flight.course ? flight.course.gates[flight.gateIndex] : flight.boatGates[0] ?? flight.checkpoint;
+  return flight.course?.gates[flight.gateIndex];
+}
+
+// Offsets point at visible parts of the site meshes, in their local coordinates.
+const siteContacts = {
+  energy: [0, -1.8, 5.7], station: [-1, 0, 2.7], refinery: [-12, -16, 8],
+  camp: [-.8, -2.2, 2.2], airfield: [-5, 4, 2.2], harbor: [-1.7, 2.6, 2.9],
+  command: [0, 0, 7], defense: [-.65, 0, 1.5], jammer: [-.65, 0, 1.5],
+  gun: [0, 0, 1.4], reserve: [0, 0, 1.4], ship: [-.34, 0, 1.2]
+};
+
+function siteContact(map, object, position) {
+  if (object.bridge) return {x: position.x, y: object.bridge.deck + .15, z: position.z};
+  const [along, across, height] = siteContacts[object.kind];
+  const point = sitePoint(position, along, across);
+  const base = object.kind === 'ship' || object.kind === 'energy'
+    ? 0 : flightHeightAt(map, position.x, position.z) - .18;
+  return {...point, y: base + height};
+}
+
+function canSeeSite(map, from, to, range, checkStructures) {
+  for (let offset = 3; offset < range - 2; offset += 3) {
+    const t = offset / range;
+    const x = mix(from.x, to.x, t), y = mix(from.y, to.y, t), z = mix(from.z, to.z, t);
+    const point = {x, y, z};
+    if (y <= flightHeightAt(map, x, z) + .15 || touchesSolid(map.scenery, point)
+        || (checkStructures && touchesSolid(map.fixedSolids, point))) return false;
+  }
+  return true;
+}
+
+function aimedContact(flight, map, time) {
+  if (!flight.started || flight.course) return;
+  const scout = flight.gear === 'scout';
+  const limit = scout ? 112 : flight.isBoat ? boatSightRange : 46;
+  const minDot = scout ? .95 : .985;
+  const eye = {...flight, y: flight.y + (flight.isBoat ? .55 : .25)};
+  const pitch = Math.cos(flight.pitch);
+  const fx = Math.sin(flight.heading) * pitch, fy = Math.sin(flight.pitch), fz = -Math.cos(flight.heading) * pitch;
+  let best;
+  for (const object of map.objects) {
+    if (isInactive(object) || (flight.isBoat && object.kind !== 'ship')) continue;
+    const {x, z, bearing} = objectPosition(object, time);
+    const position = {x, z, bearing};
+    const point = siteContact(map, object, position);
+    const dx = point.x - eye.x, dy = point.y - eye.y, dz = point.z - eye.z;
+    const range = Math.hypot(dx, dy, dz);
+    if (range < 1 || range > limit) continue;
+    const alignment = (dx * fx + dy * fy + dz * fz) / range;
+    if (alignment < minDot || (best && alignment <= best.alignment)
+        || !canSeeSite(map, eye, point, range, object.kind === 'ship')) continue;
+    best = {object, position, point, range, alignment};
+  }
+  return best;
+}
+
+function scanContact(flight, contact, dt) {
+  const object = contact?.object;
+  if (flight.scanObject !== object) flight.scanTime = 0;
+  flight.scanObject = object;
+  if (!object || flight.scanTime >= contactScanTime) return;
+  flight.scanTime = Math.min(contactScanTime, flight.scanTime + dt);
+  if (flight.scanTime < contactScanTime) return;
+  const firstSighting = !object.discovered || (flight.gear === 'scout' && !object.marked);
+  object.discovered = true;
+  if (flight.gear === 'scout') object.marked = true;
+  object.lastKnown = contact.position;
+  flight.sightings.add(object);
+  if (firstSighting) {
+    flight.notice = `Опознано: ${object.title}`;
+    flight.noticeTime = 2.2;
+  }
+}
+
+function contactActionError(flight, map, mission, contact) {
+  if (flight.isBoat && contact.range > boatActionRange) return 'Подойдите ближе.';
+  return strikeRestriction(map, mission, contact.object, flight.gear).error;
 }
 
 function arcPoint(p, t) {
@@ -769,20 +840,20 @@ function arcPoint(p, t) {
   const forward = p.lane + 5 * Math.sin(pi * t);
   return {x: p.origin.x + forward * p.s + side * p.c,
     z: p.origin.z - forward * p.c + side * p.s,
-    y: p.origin.y + 7 * Math.sin(t * pi) - 6};
+    y: p.isBoat ? 1.4 + .55 * Math.sin(t * pi) : p.origin.y + 7 * Math.sin(t * pi) - 2};
 }
 
-function updatePulse(f, dt) {
+function updatePulse(f, dt, time) {
   if (!f.started) return;
   f.hitFlash = Math.max(0, f.hitFlash - dt);
   f.noticeTime = Math.max(0, f.noticeTime - dt);
   if (!f.pulse) {
-    if (!f.hazards || f.course) return;
+    if (!f.hazards?.some(object => distance(f, objectPosition(object, time)) < (f.isBoat ? 120 : 175))) return;
     f.pulseDelay -= dt;
     if (f.pulseDelay > 0) return;
     f.pulse = {origin: {x:f.x, y:f.y, z:f.z}, s:Math.sin(f.heading), c:Math.cos(f.heading),
-      sign: ++f.passes % 2 ? 1 : -1, lane:[21,9,15,26][f.passes % 4], age: 0, duration: 4.2};
-    f.notice = 'След на горизонте'; f.noticeTime = 2.8;
+      sign: ++f.passes % 2 ? 1 : -1, lane:[21,9,15,26][f.passes % 4], age: 0, duration: 4.2, isBoat: f.isBoat};
+    f.notice = f.isBoat ? 'Береговой огонь' : 'Ракета в воздухе'; f.noticeTime = 2.8;
   }
   const p = f.pulse;
   p.age += dt;
@@ -792,7 +863,7 @@ function updatePulse(f, dt) {
     f.pulse = null;
     if (!f.hull) return 'Аппарат потерян.';
   } else if (p.age >= p.duration) f.pulse = null;
-  if (!f.pulse) f.pulseDelay = 10 - Math.min(4, f.hazards);
+  if (!f.pulse) f.pulseDelay = 10 - Math.min(4, f.hazards.length);
 }
 
 function trainingLeg(flight, gate) {
@@ -870,9 +941,6 @@ function stepFlight(flight, map, gate, input, dt) {
     approachTrainingGate(flight, gate);
     return crossedTrainingGate(flight, gate, previous) ? 'arrived' : undefined;
   }
-  const arrived = distance(flight, gate) <= (isBoat ? 5 : 9) && Math.abs(flight.y - gate.y) <= gateTolerance;
-  if (arrived && flight.boatGates.length) {flight.boatGates.shift();return 'nextBuoy';}
-  if (arrived) return 'arrived';
   if (touchesSolid(map.scenery, flight) || touchesSolid(map.fixedSolids, flight)
       || touchesSolid(map.movingSolids, flight)) return 'Столкновение с препятствием.';
 }
@@ -1325,13 +1393,13 @@ function drawRefinery(mesh, site, y) {
   }
 }
 
-function drawMissionObject(mesh, map, object, time) {
+function drawMissionObject(mesh, map, object, position) {
   if (object.bridge) {
     drawBridge(mesh, object.bridge, map.ground);
     return;
   }
   const {prism, ribbon, beam} = mesh;
-  const {x, z, bearing} = objectPosition(object, time);
+  const {x, z, bearing} = position;
   const y = map.ground(x, z) - .18;
   const at = (along, height, across = 0) => [
     x + along * Math.cos(bearing) - across * Math.sin(bearing), height,
@@ -1343,10 +1411,10 @@ function drawMissionObject(mesh, map, object, time) {
     prism(px, py, pz, width, crushed ? tall * .38 : tall, depth, crushed ? ash : color, bearing, crushed ? ash : top);
   };
   const damaged = object.health < targetRules[object.kind].health;
-  if (damaged && object.kind !== 'energy') {
+  if (damaged && !['energy', 'ship'].includes(object.kind)) {
     const wreck = object.health === 0;
     const size = object.motion || object.kind === 'reserve' ? 3.4 : 8;
-    const base = object.kind === 'ship' ? .1 : y + .16;
+    const base = y + .16;
     for (let i = 0; i < (wreck ? 12 : 6); i++) {
       const a = i * 2.4 + object.id;
       const r = size * (.16 + .10 * (i % 5));
@@ -1357,8 +1425,7 @@ function drawMissionObject(mesh, map, object, time) {
     }
     if (wreck) {
       mesh.cylinder(x, base, z, size*.64, size*.60, .16, ash);
-      if (object.kind === 'ship') beam(at(-2, .35), at(.6, 1.5, .4), .55, .5, siteDark);
-      else beam(at(-size * .42, base + 2), at(size * .38, base + .25, .6), .75, .8, siteDark);
+      beam(at(-size * .42, base + 2), at(size * .38, base + .25, .6), .75, .8, siteDark);
       return;
     }
   }
@@ -1453,19 +1520,24 @@ function drawMissionObject(mesh, map, object, time) {
     case 'ship': {
       const length = 4.4 + object.variant;
       const hull = damaged ? ash : rgb(0x688b89);
-      prism(x, -.16, z, length, .76, 1.65, hull, bearing, sitePale);
-      mesh.triangle(at(length / 2, .6, .82), at(length / 2 + .95, .6), at(length / 2, .6, -.82), sitePale);
-      mesh.quad(at(length / 2, -.16, .82), at(length / 2 + .95, -.16), at(length / 2 + .95, .6), at(length / 2, .6, .82), hull);
-      mesh.quad(at(length / 2 + .95, -.16), at(length / 2, -.16, -.82), at(length / 2, .6, -.82), at(length / 2 + .95, .6), hull);
+      const deck = isInactive(object) ? .26 : .6;
+      const bottom = -.16;
+      const deckColor = damaged ? siteDark : sitePale;
+      const front = length / 2, bow = front + .95;
+      prism(x, bottom, z, length, deck - bottom, 1.65, hull, bearing, deckColor);
+      mesh.triangle(at(front, deck, .82), at(bow, deck), at(front, deck, -.82), deckColor);
+      mesh.quad(at(front, bottom, .82), at(bow, bottom), at(bow, deck), at(front, deck, .82), hull);
+      mesh.quad(at(bow, bottom), at(front, bottom, -.82), at(front, deck, -.82), at(bow, deck), hull);
       const [px, , pz] = at(-.34, 0);
-      prism(px, .59, pz, 2, damaged ? .31 : .84, 1.13, damaged ? ash : sitePale, bearing, siteDark);
-      if (!damaged) prism(px, 1.43, pz, .16, 1.05, .16, siteDark, bearing);
+      prism(px, deck, pz, 2, damaged ? .71 : .84, 1.13, damaged ? ash : sitePale, bearing, siteDark);
+      if (damaged) beam(at(-.34, deck + .65), at(-1.68, deck + .76, .67), .17, .17, siteDark);
+      else prism(px, 1.43, pz, .16, 1.05, .16, siteDark, bearing);
       break;
     }
   }
 }
 
-function makeMissionGeometry(map, objects, time, solids) {
+function makeMissionGeometry(map, objects, time, solids, overview = false) {
   solids?.clear();
   const mesh = meshBuilder(solids);
   if (solids && solids === map.fixedSolids) for (const light of map.lights) {
@@ -1475,7 +1547,10 @@ function makeMissionGeometry(map, objects, time, solids) {
     ring(8.7,1.45,1.25,3.6,siteAccent);ring(12.3,1.8,1.8,.4,siteDark);
     ring(12.7,1.1,1.1,1.6,lit?rgb(0xffe39d):siteDark);ring(14.3,1.5,.75,.7,siteDark);
   }
-  for (const object of objects) drawMissionObject(mesh, map, object, time);
+  for (const object of objects) {
+    const position = overview && object.kind === 'ship' ? object.lastKnown : objectPosition(object, time);
+    if (position) drawMissionObject(mesh, map, object, position);
+  }
   return mesh.finish();
 }
 
@@ -1628,10 +1703,11 @@ function drawPlan(canvas, map) {
   }
   if (canvas === mini) {
     for (const object of map.objects) {
-      if (!['ship', 'gun', 'reserve'].includes(object.kind) || isInactive(object)) continue;
+      if (!object.discovered || isInactive(object)) continue;
+      const point = object.lastKnown ?? object;
       ctx.fillStyle = objectKinds[object.kind].color;
       ctx.beginPath();
-      ctx.arc(xScreen(object.x), yScreen(object.z), object.kind === 'ship' ? 2.8 : 2.2, 0, 2 * pi);
+      ctx.arc(xScreen(point.x), yScreen(point.z), object.marked ? 3.2 : 2.2, 0, 2 * pi);
       ctx.fill();
     }
   }
@@ -1672,12 +1748,56 @@ const playerColor = rgb(0xc0ef77);
 const playerTrim = rgb(0x303d36);
 const scoutWing = rgb(0xf0f0ce);
 const waterGateColor = rgb(0x83e9f1);
+const missilePaint = [0x555e64, 0xcbd2d4, 0x424c52, 0xe0bd57, 0x788389, 0x293136].map(rgb);
+
+function pulseDirection(pulse, t) {
+  const a = arcPoint(pulse, Math.max(0, t - .003));
+  const b = arcPoint(pulse, Math.min(1, t + .003));
+  return normalized([b.x - a.x, b.y - a.y, b.z - a.z]);
+}
+
+function drawInterceptor(mesh, pulse) {
+  const t = pulse.age / pulse.duration;
+  const forward = pulseDirection(pulse, t);
+  const right = normalized(cross([0, 1, 0], forward));
+  const up = cross(forward, right);
+  const center = [pulse.x, pulse.y, pulse.z];
+  const point = (along, radius, angle = 0, side = 0) => center.map((origin, i) => {
+    const across = radius * Math.cos(angle) - side * Math.sin(angle);
+    const height = radius * Math.sin(angle) + side * Math.cos(angle);
+    return origin + along * forward[i] + across * right[i] + height * up[i];
+  });
+  if (pulse.isBoat) {
+    mesh.beam(point(-1, 0), point(.7, 0), .11, .11, missilePaint[3]);
+    return;
+  }
+  const rings = [[-2, .21], [-1.8, .29], [-1.45, .31], [.77, .31], [.93, .31], [1.28, .28],
+    [1.63, .21], [1.94, .12], [2.17, .035], [2.2, .005]];
+  const colors = [0, 2, 1, 3, 1, 4, 4, 5, 5];
+  const segments = 12;
+  for (let ring = 1; ring < rings.length; ring++) {
+    const [a, r] = rings[ring - 1], [b, s] = rings[ring];
+    for (let segment = 0; segment < segments; segment++) {
+      const start = segment * 2 * pi / segments, end = (segment + 1) * 2 * pi / segments;
+      mesh.quad(point(a, r, start), point(a, r, end), point(b, s, end), point(b, s, start),
+        missilePaint[colors[ring - 1]]);
+      if (ring === 1) mesh.triangle(point(-2.01, 0), point(a, r, end), point(a, r, start), missilePaint[5]);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const angle = i * pi / 2;
+    for (const side of [-.036, .036]) {
+      mesh.quad(point(-1.76, .25, angle, side), point(-1.78, .98, angle, side),
+        point(-1.4, .87, angle, side), point(-.67, .28, angle, side), missilePaint[4]);
+    }
+  }
+}
 
 function makeFlightGeometry(flight, gate, frame) {
   if (frame.perspective) {
     const mesh = meshBuilder();
     if (gate && !flight.ending && flight.course) drawGate(mesh, flight, gate);
-
+    if (flight.pulse) drawInterceptor(mesh, flight.pulse);
     return mesh.finish();
   }
   const mesh = meshBuilder();
@@ -1797,7 +1917,8 @@ function particleSprite(kind, variation) {
     const size=14+rand()*18, grad=ctx.createRadialGradient(x,y,0,x,y,size);
     const light=Math.round(55+rand()*48-(y-64)*.65);
     const colors = kind==='fire' ? ['rgba(255,247,181,.92)','rgba(255,137,22,.78)','rgba(201,52,8,0)']
-      : [`rgba(${light+7},${light+5},${light},.53)`,`rgba(${light},${light},${light},.39)`,`rgba(${light},${light},${light},0)`];
+      : kind==='exhaust' ? ['rgba(226,235,240,.2)','rgba(215,224,232,.13)','rgba(202,216,228,0)']
+        : [`rgba(${light+7},${light+5},${light},.53)`,`rgba(${light},${light},${light},.39)`,`rgba(${light},${light},${light},0)`];
     for (const [j,stop] of [0,.5,1].entries()) grad.addColorStop(stop,colors[j]);
     ctx.fillStyle=grad;ctx.fillRect(x-size,y-size,size*2,size*2);
   }
@@ -1816,11 +1937,15 @@ function paintEffects(ctx, f, frame, w, h) {
     particles.push({x:w/2+dot(frame.right)*scale, y:h/2-dot(frame.up)*scale,
       size:Math.min(h*3,2*radius*scale),depth,kind,alpha,variant});
   }
-  if (f.pulse) {
+  if (f.pulse && !f.pulse.isBoat) {
     const p=f.pulse,t=p.age/p.duration;
     for(let i=20;i>=0;i--) {
       const u=t-i*.009;
-      if(u>=0) add(arcPoint(p,u),.55+i*.055,i<3?'fire':'smoke',1-i/22,i%4);
+      if(u<0) continue;
+      const position = arcPoint(p, u);
+      const [dx, dy, dz] = pulseDirection(p, u);
+      add({x:position.x-dx*2.25, y:position.y-dy*2.25, z:position.z-dz*2.25},
+        .38+i*.055,'exhaust',.72*(1-i/22),i%4);
     }
   }
   const e=f.ending;
@@ -2090,7 +2215,8 @@ const fleetButtons = Object.entries(fleet).map(([gear, {name}]) => {
       mission.gear = gear;
       ui('objectFeedback').hidden = true;
       renderFleet();
-      refreshSectors();
+      prepareSortie();
+      renderObjectCard();
     }
     setFleetOpen(false, true);
   });
@@ -2109,20 +2235,14 @@ function renderFleet() {
   const pressure = training ? 0 : launchPressure(map, mission);
   const shore = training ? 0 : shorePressure(map);
   for (const {gear: option, button} of fleetButtons) {
-    const blocked = !['fpv', 'boat'].includes(option) && pressure >= 4;
     button.setAttribute('aria-pressed', String(option === gear));
-    button.toggleAttribute('data-blocked', blocked);
     button.toggleAttribute('data-passed', training && passedLessons.has(option));
   }
   ui('selectedGear').textContent = fleet[gear].name;
   let warning = '';
   if (!training) {
-    warning = gear === 'boat'
-      ? ['Берег чист.', 'Береговой огонь добавит ход.', 'Два береговых расчёта активны. На воде возможен перехват.'][shore]
-      : gear === 'fpv'
-        ? `Помехи запуску ${pressure}/6. FPV готов.`
-        : pressure >= 4 ? `Запуск заблокирован · помехи ${pressure}/6.`
-          : pressure ? `Запуск займёт 2 хода · помехи ${pressure}/6.` : 'Запуск за 1 ход.';
+    warning = gear === 'boat' ? (shore ? 'Береговые расчёты активны.' : 'Берег чист.')
+      : pressure ? `Активные ПВО и РЭБ: ${pressure}.` : 'ПВО и РЭБ подавлены.';
   }
   ui('fleetStatus').textContent = [fleet[gear].purpose, warning].filter(Boolean).join(' ');
 }
@@ -2171,6 +2291,7 @@ function renderMission(report) {
   ui('advanceTurn').disabled = Boolean(activeFlight || victory) || (!outstandingWaves && blocked <= 0);
   ui('restartMission').hidden = !victory;
   ui('missionReport').textContent = report;
+  ui('sortieSummary').textContent = report;
   renderFleet();
 }
 
@@ -2199,7 +2320,6 @@ function setupObjects() {
 }
 
 function syncObjectControls() {
-  const added = map.objects.length > objectControls.length;
   for (const object of map.objects.slice(objectControls.length)) {
     const featured = object.kind === 'arch' || object.kind === 'command' || object.kind === 'refinery';
     const pin = createObjectButton(object, featured ? 'pin featured' : 'pin');
@@ -2228,12 +2348,12 @@ function syncObjectControls() {
       button.title = label;
     }
   }
-  if (added) updateObjectFilter();
+  updateObjectFilter();
 }
 
 function updateObjectFilter() {
   const category = ui('objectFilter').value;
-  const matches = object => category === 'all' || objectKinds[object.kind].group === category;
+  const matches = object => object.discovered && (category === 'all' || objectKinds[object.kind].group === category);
   let count = 0;
   for (const {object, item, pin} of objectControls) {
     item.hidden = pin.hidden = !matches(object);
@@ -2259,7 +2379,7 @@ function selectObject(object, button) {
 
 function focusObject() {
   if (!selectedObject) return;
-  const position = objectPosition(selectedObject, motionTime());
+  const position = selectedObject.lastKnown ?? selectedObject;
   camera.x = position.x;
   camera.z = position.z;
   camera.zoom = selectedObject.kind === 'refinery' ? 4.6 : maxZoom;
@@ -2288,7 +2408,7 @@ function renderObjectCard(focusAction = false) {
     return button;
   }
   const zoomAction = ui("sectorSelect");
-  const operation = sortie(map, mission, object);
+  const operation = strikeRestriction(map, mission, object, mission.gear);
   const capacity = object.bridge?.maxDefense ?? targetRules[object.kind].health ?? 0;
   const health = object.bridge?.defense ?? object.health;
   defenseBar.hidden = capacity < 2;
@@ -2324,7 +2444,7 @@ function renderObjectCard(focusAction = false) {
       energy: 'Линия электропередачи через пролив.',
       arch: 'Самый защищённый мост. Арка над фарватером.',
       gun: 'Мобильный пулемётный расчёт обстреливает БЭК.',
-      ship: 'Военный корабль. Цель для БЭК.',
+      ship: 'Корабль движется по проливу. На карте указано место последнего наблюдения.',
       defense: object.suppressedUntil > mission.turn ? 'ПВО временно отвлечена.' : 'Мешает запуску дронов.',
       jammer: 'Мешает запуску дронов.',
       reserve: object.zone === 'island' ? 'Подкрепление на острове.' : 'Подкрепление на материке.'
@@ -2333,17 +2453,10 @@ function renderObjectCard(focusAction = false) {
     if (capacity > 1) detail += ` Защита ${health}/${capacity}.`;
     if (object.marked) detail += ' Цель отмечена разведчиком.';
   }
-  if (!isInactive(object) && !mission.victory) {
-    if (operation.error) {
-      if (object.kind !== 'command') detail += ` ${operation.error}`;
-    } else {
-      primary = action(operation.action, () => {
-        const next = sortie(map, mission, object);
-        if (!next.error) beginFlight(createFlight(map, mission.gear, undefined, object, next));
-      });
-    }
-  }
+  if (!isInactive(object) && object.kind !== 'command') detail += ` Аппарат для удара — ${fleet[targetRules[object.kind].gear].name}.`;
   ui('objectStatus').textContent = detail.trim();
+  const {x, z} = object.lastKnown ?? object;
+  ui('objectPosition').textContent = `Восток ${Math.round(x * metersPerUnit)} м · Север ${Math.round(-z * metersPerUnit)} м`;
   if (focusAction) (primary ?? zoomAction).focus({preventScroll: true});
 }
 
@@ -2353,7 +2466,7 @@ function refreshMission(result, events = [], fromCard = true) {
   movingObjects = map.objects.filter(object => object.motion);
   renderMission([result, ...events].filter(Boolean).join(' '));
   redrawObjects();
-  refreshSectors();
+  refreshIntel();
   const feedback = ui('objectFeedback');
   feedback.textContent = [fromCard ? result : '', ...events].filter(Boolean).join(' ');
   feedback.hidden = !feedback.textContent;
@@ -2363,10 +2476,10 @@ function motionTime() {
   return reducedMotion.matches ? 0 : Math.max(0, (performance.now() - mapStart) / 1000);
 }
 
-function drawPins(frame, time, width, height) {
+function drawPins(frame, width, height) {
   for (const {object, pin} of objectControls) {
     if (pin.hidden) continue;
-    const {x, z} = objectPosition(object, time);
+    const {x, z} = object.lastKnown ?? object;
     const bridge = object.bridge;
     const y = bridge
       ? bridge.deck + (bridge.arch && bridge.defense ? bridgeProfile(bridge).archHeight + 3 : 3)
@@ -2444,7 +2557,7 @@ function loadTerrain(seed) {
   if (renderer) renderer.setTerrain(makeGeometry(map));
   setupObjects();
   redrawObjects();
-  if (!training) renderMission('Выберите аппарат в парке и цель на карте.');
+  if (!training) renderMission('Выберите аппарат и вылетите на поиски.');
   ui('seed').textContent = `Код карты ${seed.toString(16).toUpperCase()}`;
   ui('cities').textContent = map.cities.length;
   ui('lakes').textContent = map.lakes.length;
@@ -2478,39 +2591,50 @@ function followFlight() {
 function beginFlight(flight) {
   if (activeFlight) return;
   activeFlight = flight;
-  flight.hazards = flight.course ? 1 : flight.isBoat ? shorePressure(map)
-    : map.objects.filter(o => o.kind === 'defense' && !isInactive(o) && !(o.suppressedUntil > mission.turn)).length;
+  movingFrame = -1;
+  const hazardKind = flight.isBoat ? 'gun' : 'defense';
+  flight.hazards = flight.course ? [] : map.objects.filter(o =>
+    o.kind === hazardKind && !isInactive(o) && !(o.suppressedUntil > mission.turn));
   flight.previousCamera = {...camera};
   setFleetOpen(false);
   for (const id of ['training', 'mission', 'missionSide']) ui(id).inert = true;
   for (const id of ['flightArt', 'flightHud', 'flightControls']) ui(id).hidden = false;
   ui('mapControls').hidden = true;
   ui('flightHeightMetric').hidden = flight.isBoat;
-  ui('flightKeys').textContent = 'E/Q мощность · стрелки ориентация';
-  ui('flightRangeLabel').textContent = flight.course ? (flight.isBoat ? 'До буёв' : 'До кольца') : 'До створа';
-  ui('flightTitle').textContent = flight.course ? fleet[flight.gear].name
-    : `${fleet[flight.gear].name} · ${flight.object.title}`;
+  ui('flightRangeMetric').hidden = !flight.course;
+  ui('flightAction').hidden = Boolean(flight.course || flight.gear === 'scout');
+  ui('flightAction').disabled = true;
+  ui('flightKeys').textContent = 'E/Q мощность · стрелки ориентация'
+    + (ui('flightAction').hidden ? '' : ' · пробел удар');
+  ui('flightRangeLabel').textContent = flight.isBoat ? 'До буёв' : 'До кольца';
+  ui('flightTitle').textContent = fleet[flight.gear].name;
   pointers.clear();
   viewport.classList.add('is-flying');
   document.body.classList.remove('briefing');
   viewport.scrollIntoView({block: 'start'});
-  ui('endFlight').textContent = 'Прервать';
+  ui('endFlight').textContent = flight.course ? 'Прервать' : 'В парк';
   followFlight();
   mapCanvas.setAttribute('aria-label', 'Ручное управление аппаратом');
   mapCanvas.focus({preventScroll: true});
   requestDraw();
 }
 
-function endFlightView(f, result, gate, time) {
+function strikeFromCockpit() {
+  const f = activeFlight;
+  if (!f || f.course || f.ending || f.gear === 'scout') return;
+  const contact = aimedContact(f, map, Math.floor(motionTime() * 12) / 12);
+  if (!contact || contactActionError(f, map, mission, contact)) return;
+  endFlightView(f, 'arrived', contact.point, contact);
+}
+
+function endFlightView(f, result, point, contact) {
   const arrived = result === 'arrived';
-  const obj = f.object;
-  const point = obj && arrived ? objectPosition(obj, time) : gate;
+  const obj = contact?.object;
   const x = arrived ? point.x : f.x + Math.sin(f.heading) * 5;
   const z = arrived ? point.z : f.z - Math.cos(f.heading) * 5;
-  const y = arrived && obj ? (obj.bridge?.deck ?? flightHeightAt(map, x, z) + (f.isBoat ? .3 : 1.5))
-    : arrived ? gate.y : f.y;
-  const impact = !obj || f.gear !== 'scout' && !(f.gear === 'slow' && obj.kind === 'defense');
-  f.ending = {result, age: 0, x, y, z, burst: arrived ? Boolean(obj && impact) : true, water: f.isBoat, practice: Boolean(f.course)};
+  const y = arrived ? point.y : f.y;
+  const impact = obj && !(f.gear === 'slow' && obj.kind === 'defense');
+  f.ending = {result, age: 0, x, y, z, burst: !arrived || Boolean(impact)};
   f.pulse = null;
   if (f.ending.burst) {
     camera.x = x - 18 * Math.sin(f.heading);
@@ -2519,9 +2643,10 @@ function endFlightView(f, result, gate, time) {
     f.pitch = Math.atan2(y - camera.y, 18);
   }
   if (arrived && obj) {
+    obj.lastKnown = contact.position;
     f.resolution = resolveSortie(map, mission, obj, f.operation);
-    if (impact && !f.isBoat) map.impactSmoke = {x, y, z, soot: 1, until: performance.now() + 14000};
-    if (obj.motion && isInactive(obj)) obj.wreck = {x: point.x, z: point.z, bearing: point.bearing};
+    if (impact) map.impactSmoke = {x, y, z, soot: 1, until: performance.now() + 14000};
+    if (obj.motion && isInactive(obj)) obj.wreck = contact.position;
     fixedObjects = map.objects.filter(o => !o.motion);
     movingObjects = map.objects.filter(o => o.motion);
     redrawObjects();
@@ -2529,6 +2654,7 @@ function endFlightView(f, result, gate, time) {
   ui('flightHint').textContent = f.resolution?.result ?? (arrived ? 'Упражнение пройдено' : result);
   ui('flightHint').toggleAttribute('data-alert', !arrived);
   ui('flightControls').hidden = true;
+  ui('flightAction').hidden = true;
   ui('endFlight').textContent = 'В парк';
 }
 
@@ -2538,6 +2664,7 @@ function finishFlight(result) {
   result = flight.ending?.result ?? result;
   resetFlightInput();
   activeFlight = undefined;
+  movingFrame = -1;
   Object.assign(camera, flight.previousCamera);
   if (!renderer) camera.top = true;
   for (const id of ['training', 'mission', 'missionSide']) ui(id).inert = false;
@@ -2561,17 +2688,19 @@ function finishFlight(result) {
   } else if (result === 'arrived') {
     const resolution = flight.resolution;
     refreshMission(resolution.result, resolution.events);
-    refreshSectors();
   } else {
     const cancelled = result === 'cancelled';
-    refreshMission(cancelled ? 'Вылет прерван.' : result, cancelled ? [] : advanceMission(map, mission, 1));
+    const count = flight.sightings.size;
+    const recon = count ? `${flight.isBoat ? 'Отмечено кораблей' : 'Передано разведданных'}: ${count}.` : '';
+    const report = [cancelled ? 'Возврат в парк.' : result, recon].filter(Boolean).join(' ');
+    refreshMission(report, cancelled && !count ? [] : advanceMission(map, mission, 1), false);
   }
 }
 
 function tickFlight(now, time) {
   const flight = activeFlight;
   if (!flight) return;
-  let gate = currentGate(flight, map, time);
+  let gate = currentGate(flight);
   const elapsed = clamp((now - (flight.lastFrame ?? now)) / 1000, 0, .08);
   flight.lastFrame = now;
   if (flight.ending) {
@@ -2594,28 +2723,31 @@ function tickFlight(now, time) {
     for (let i = 0; i < steps; i++) {
       const dt = elapsed / steps;
       const movement = stepFlight(flight, map, gate, input, dt);
-      const result = movement || updatePulse(flight, dt);
-      if (result === 'nextBuoy') {gate=currentGate(flight);continue;}
+      const result = movement || updatePulse(flight, dt, time);
       if (result === 'arrived' && flight.course && flight.gateIndex + 1 < flight.course.gates.length) {
         flight.gateIndex++;
-        gate = currentGate(flight, map, time);
+        gate = currentGate(flight);
       } else if (result) {
         followFlight();
-        endFlightView(flight, result, gate, time);
+        endFlightView(flight, result, gate);
         ui('flightHull').textContent = `Корпус ${flight.hull}/2`;
         return gate;
       }
     }
   }
   followFlight();
+  const contact = aimedContact(flight, map, time);
+  flight.contact = contact;
+  if (flight.gear === 'scout' || flight.isBoat) scanContact(flight, contact, elapsed);
   if (now < (flight.nextReadout ?? 0)) return gate;
   flight.nextReadout = now + 105;
   const heightAboveSurface = flight.y - flightHeightAt(map, flight.x, flight.z) - 1.8;
-  const guide = flight.course ? trainingGuidance(flight, gate) : gate;
+  const guide = flight.course ? trainingGuidance(flight, gate) : contact?.point;
   const rangeLabel = flight.gateNeedsApproach ? 'До точки захода' : flight.course
-    ? (flight.isBoat ? 'До буёв' : 'До кольца') : 'До створа';
+    ? (flight.isBoat ? 'До буёв' : 'До кольца') : 'До объекта';
   if (ui('flightRangeLabel').textContent !== rangeLabel) ui('flightRangeLabel').textContent = rangeLabel;
-  ui('flightRange').textContent = `${Math.round(distance(flight, guide) * metersPerUnit)} м`;
+  ui('flightRangeMetric').hidden = !guide;
+  if (guide) ui('flightRange').textContent = `${Math.round((contact?.range ?? distance(flight, guide)) * metersPerUnit)} м`;
   ui('flightHeight').textContent = `${Math.round(Math.max(0, heightAboveSurface) * metersPerUnit)} м`;
   const powerReadout = Math.round(100*flight.power)+'%';
   if(ui('flightSpeed').textContent!==powerReadout) {
@@ -2627,14 +2759,23 @@ function tickFlight(now, time) {
   ui('flightPower').value = charge;
   ui('flightPowerText').textContent = `${charge}%`;
   ui('flightHull').textContent = `Корпус ${flight.hull}/2`;
+  const restriction = contact && flight.gear !== 'scout' && contactActionError(flight, map, mission, contact);
+  ui('flightAction').disabled = !contact || Boolean(restriction);
+  const actionLabel = flight.gear === 'slow' && contact?.object.kind === 'defense' ? 'Отвлечь' : 'Удар';
+  if (ui('flightAction').textContent !== actionLabel) ui('flightAction').textContent = actionLabel;
   let hint;
   if (flight.noticeTime > 0) {
     hint = flight.notice;
   } else if (flight.gateNeedsApproach) {
     hint = 'Створ пропущен. Вернитесь к янтарной метке для нового захода.';
-  } else if (!flight.course && (flight.started || flight.isBoat)) {
-    hint = flight.isBoat ? 'Следуйте к следующему створу.' : flight.y > gate.y + gateTolerance
-      ? 'Метка ниже. Снизьтесь.' : flight.y < gate.y - gateTolerance ? 'Метка выше. Наберите высоту.' : 'Следуйте к метке.';
+  } else if (!flight.course && flight.started) {
+    const target = contact?.object;
+    if (!target) hint = flight.gear === 'scout' ? 'Ищите объекты и удерживайте их в поле зрения.'
+      : flight.isBoat ? 'Осматривайте пролив. Наведите прицел на выбранный корабль.' : 'Ищите объекты и наводите прицел.';
+    else if (flight.gear === 'scout') hint = target.marked ? `${target.title} · отмечено` : 'Опознание объекта…';
+    else if (restriction) hint = target.discovered ? `${target.title} · ${restriction}`
+      : flight.isBoat ? `Силуэт корабля · ${restriction}` : restriction;
+    else hint = target.discovered ? `${target.title} · в прицеле` : 'Цель в прицеле';
   } else if (flight.isBoat) {
     hint = flight.started ? 'Ведите катер между буями.' : 'Слева проведите вверх для хода. Справа задайте курс.';
   } else if (!flight.started) {
@@ -2672,14 +2813,14 @@ function drawFlightOverlay(frame, gate, width, height, ratio) {
   ctx.lineWidth = 2;
   ctx.shadowColor = '#16332d';
   ctx.shadowBlur = 3;
-  ctx.strokeStyle = '#f1faea';
+  ctx.strokeStyle = flight.contact && !flight.ending ? '#d5f894' : '#f1faea';
   ctx.beginPath();
   ctx.moveTo(cx - 17, cy); ctx.lineTo(cx - 6, cy);
   ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + 17, cy);
   ctx.moveTo(cx, cy + 5); ctx.lineTo(cx, cy + 10);
   ctx.stroke();
-  if (!flight.ending) {
-    const guide = flight.course ? trainingGuidance(flight, gate) : gate;
+  if (!flight.ending && (gate || flight.contact)) {
+    const guide = gate ? trainingGuidance(flight, gate) : flight.contact.point;
     const dot = axis => (guide.x - camera.x) * axis[0] + (guide.y - camera.y) * axis[1] + (guide.z - camera.z) * axis[2];
     const depth = -dot(frame.toward);
     const dx = dot(frame.right), dy = dot(frame.up);
@@ -2690,9 +2831,25 @@ function drawFlightOverlay(frame, gate, width, height, ratio) {
     if (visible && (!flight.course || flight.gateNeedsApproach)) {
       ctx.strokeStyle = color;
       ctx.translate(px, py);
-      ctx.rotate(pi / 4);
-      ctx.strokeRect(-7, -7, 14, 14);
-    } else if (!visible) {
+      if (flight.course) {
+        ctx.rotate(pi / 4);
+        ctx.strokeRect(-7, -7, 14, 14);
+      } else {
+        const size = 11;
+        ctx.beginPath();
+        for (const x of [-1, 1]) for (const y of [-1, 1]) {
+          ctx.moveTo(x * (size - 5), y * size);
+          ctx.lineTo(x * size, y * size);
+          ctx.lineTo(x * size, y * (size - 5));
+        }
+        ctx.stroke();
+        const target = flight.contact.object;
+        if ((flight.gear === 'scout' && !target.marked) || (flight.isBoat && !target.discovered)) {
+          ctx.fillStyle = color;
+          ctx.fillRect(-size, size + 5, 2 * size * clamp(flight.scanTime / contactScanTime, 0, 1), 2);
+        }
+      }
+    } else if (!visible && gate) {
       const angle = depth <= 0 ? (dx >= 0 ? 0 : pi) : Math.atan2(py - cy, px - cx);
       const reach = Math.min((cx - 24) / Math.max(.001, Math.abs(Math.cos(angle))),
         (cy * .45) / Math.max(.001, Math.abs(Math.sin(angle))));
@@ -2793,7 +2950,9 @@ function requestDraw() {
     if (mapCanvas.height !== height) mapCanvas.height = height;
     const frame = flight ? cockpitFrame(flight, width / height) : cameraFrame(camera, width / height);
     if (renderer) {
-      if (!training && tick !== movingFrame) renderer.setMoving(makeMissionGeometry(map, movingObjects, tick / 12, map.movingSolids));
+      if (!training && tick !== movingFrame) {
+        renderer.setMoving(makeMissionGeometry(map, movingObjects, tick / 12, map.movingSolids, !flight));
+      }
       renderer.setFlight(flight ? makeFlightGeometry(flight, gate, frame) : new Float32Array());
       const sources = isInactive(map.refinery) ? [] : exhaust;
       const smoke = !training && map.impactSmoke?.until > now ? [...sources, map.impactSmoke] : sources;
@@ -2809,8 +2968,8 @@ function requestDraw() {
         span * scale, span * scale);
     }
     movingFrame = tick;
-    if (activeFlight && gate) drawFlightOverlay(frame, gate, width, height, ratio);
-    else if (!training && !flight) drawPins(frame, tick / 12, mapCanvas.clientWidth, mapCanvas.clientHeight);
+    if (activeFlight) drawFlightOverlay(frame, gate, width, height, ratio);
+    else if (!training && !flight) drawPins(frame, mapCanvas.clientWidth, mapCanvas.clientHeight);
     if (flight && !activeFlight && previewFrames<3) {
       previewFrames++;
       if(previewFrames===3) ui('startLesson').disabled=false;
@@ -2950,6 +3109,9 @@ document.addEventListener('keydown', event => {
   if (!activeFlight) return;
   if (event.code === 'Escape') {
     finishFlight('cancelled');
+  } else if (event.code === 'Space' && !activeFlight.course && activeFlight.gear !== 'scout' && event.target !== ui('endFlight')) {
+    event.preventDefault();
+    if (!event.repeat) strikeFromCockpit();
   } else if (flightKeys.has(event.code)) {
     event.preventDefault();
     heldFlightKeys.add(event.code);
@@ -2962,6 +3124,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('blur', resetFlightInput);
 ui('endFlight').addEventListener('click', () => finishFlight('cancelled'));
+ui('flightAction').addEventListener('click', strikeFromCockpit);
 
 ui('plus').addEventListener('click', () => adjustZoom(1.2));
 ui('minus').addEventListener('click', () => adjustZoom(1 / 1.2));
@@ -2971,28 +3134,40 @@ ui('reset').addEventListener('click', () => {
   updateView();
 });
 ui('fleetToggle').addEventListener('click', () => setFleetOpen(ui('fleetPanel').hidden));
-function refreshSectors() {
-  if(training) return;
-  const options=map.objects.filter(o => !sortie(map,mission,o).error || o.kind==='command' && !missionGoals(map,mission).isolateLeft);
-  const selected=options.includes(selectedObject)?selectedObject:options[0];
-  const select=ui('sectorSelect');
-  select.replaceChildren(...options.map(o=>{
-    const option=document.createElement('option'); option.value=String(o.id); if(o===selected) option.selected=true; option.textContent=o.title; return option;
-  }));
-  if(!options.length) {
-    const option=document.createElement('option');
-    option.textContent=mission.victory?'Глава завершена':'Нет заданий · смените аппарат';
-    select.append(option);
-  }
-
-  selectObject(selected);
-  previewFlight=createFlight(map, mission.gear, selected?undefined:trainingCourse(map,mission.gear),selected,selected&&sortie(map,mission,selected));
-  Object.assign(camera,{x:previewFlight.x,y:previewFlight.y+.7,z:previewFlight.z});
+function prepareSortie() {
+  previewFlight = undefined;
+  const start = ui('startSortie');
+  start.disabled = Boolean(mission.victory);
+  start.textContent = mission.gear === 'scout' ? 'Начать разведку' : mission.gear === 'boat' ? 'Выйти в пролив' : 'Начать вылет';
   requestDraw();
 }
-ui('sectorSelect').addEventListener('change',()=>{
-  selectedObject=map.objects.find(o=>String(o.id)===ui('sectorSelect').value);
-  refreshSectors();
+
+function refreshIntel() {
+  const contacts = map.objects.filter(object => object.discovered);
+  const select = ui('sectorSelect');
+  const prompt = document.createElement('option');
+  prompt.value = '';
+  prompt.textContent = contacts.length ? `Обнаружено объектов: ${contacts.length}` : 'Объекты ещё не обнаружены';
+  select.replaceChildren(prompt, ...contacts.map(object => {
+    const option = document.createElement('option');
+    option.value = String(object.id);
+    option.textContent = object.title + (isInactive(object) ? ' · выведен из строя' : object.marked ? ' · отмечен' : '');
+    return option;
+  }));
+  select.disabled = !contacts.length;
+  select.value = selectedObject?.discovered ? String(selectedObject.id) : '';
+  renderObjectCard();
+  ui('startSortie').disabled = Boolean(mission.victory);
+}
+
+ui('sectorSelect').addEventListener('change', () => {
+  const object = map.objects.find(o => o.discovered && String(o.id) === ui('sectorSelect').value);
+  selectObject(object, ui('sectorSelect'));
+});
+ui('startSortie').addEventListener('click', () => {
+  if (!training && !mission.victory && !activeFlight) {
+    beginFlight(createFlight(map, mission.gear, undefined, missionSortie(map, mission)));
+  }
 });
 ui('briefToggle').addEventListener('click',()=>document.body.classList.toggle('briefing'));
 ui('startLesson').addEventListener('click', () => {
@@ -3001,7 +3176,7 @@ ui('startLesson').addEventListener('click', () => {
 ui('startMission').addEventListener('click', () => {
   if (activeFlight || passedLessons.size !== fleetButtons.length) return;
   training = false;
-  previewFlight = createFlight(map, mission.gear, trainingCourse(map,mission.gear));
+  mission.gear = 'scout';
   ui('chapter').textContent = 'Первая миссия';
   ui('trainingIntro').hidden = ui('training').hidden = true;
   ui('missionIntro').hidden = ui('mission').hidden = ui('missionSide').hidden = ui('pins').hidden = false;
@@ -3009,8 +3184,9 @@ ui('startMission').addEventListener('click', () => {
   ui('briefToggle').hidden = ui('sectorDock').hidden = false;
   Object.assign(camera, defaults, {top: !renderer});
   setFleetOpen(false);
-  renderMission('Выберите задание для вылета.');
-  refreshSectors();
+  renderMission('Найдите объекты с воздуха или с воды. Разведчик передаёт их координаты.');
+  prepareSortie();
+  refreshIntel();
   redrawObjects();
   updateView();
   viewport.scrollIntoView({block: 'nearest'});
@@ -3024,8 +3200,9 @@ ui('restartMission').addEventListener('click', () => {
   if (training || activeFlight) return;
   Object.assign(camera, defaults, {top: camera.top});
   loadTerrain(map.seed);
-  refreshSectors();
-  ui('sectorSelect').focus({preventScroll: true});
+  prepareSortie();
+  refreshIntel();
+  ui('startSortie').focus({preventScroll: true});
 });
 ui('objectFilter').addEventListener('change', updateObjectFilter);
 ui('closeObject').addEventListener('click', () => {
@@ -3042,6 +3219,7 @@ scene.addEventListener('webglcontextlost', event => {
   usePlan();
 });
 ui('mapControls').append(ui('training'),ui('mission'));
+ui('sectorSelect').after(ui('objectCard'));
 ui('scale').textContent = mapSize;
 ui('miniCaption').textContent = `Север ↑ · ${mapSize}`;
 bindCameraInput();
