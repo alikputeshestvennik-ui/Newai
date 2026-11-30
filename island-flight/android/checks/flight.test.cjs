@@ -16,13 +16,194 @@ ${script.slice(script.indexOf('function flightStick'), script.indexOf('function 
   createMission, advanceMission, missionGoals, setupDefenseFields, updateDefenseFields, aimedContact, scanContact, canMarkScoutContact, markScoutContact, markedFlightContacts,
   siteContact, objectPosition, resolveSortie, strikeRestriction, addSolid, makeGeometry, makeMissionGeometry, cockpitFrame,
   scoutZoomLevels, flightCeiling, createRecovery, recoveryJob, recoveryFlight, recoveryPoint, updateRecoveryFlight,
-  makeRecoveryGeometry})`, {
+  makeRecoveryGeometry, storyChapters, createStory, storyProgress, advanceStory, saveStoryState, restoreStoryState,
+  acceptPeace, reinforcementRoutes, civilianStatus, decideCivilianResponse})`, {
   reducedMotion: {matches: false},
   document: {querySelector() { return null; }}
 });
 
 const manualGears = Object.keys(game.fleet).filter(gear => gear !== 'scout');
 const neutral = {turn: 0, look: 0, powerStep: 0};
+
+test('island story reaches liberation through combat, negotiations or a civilian uprising', () => {
+  for (const route of ['clear', 'corridor', 'uprising']) {
+    const map = game.createMap(48721);
+    const mission = game.createStory(map);
+    const get = kind => map.objects.find(object => object.kind === kind);
+    const all = kind => map.objects.filter(object => object.kind === kind && object.zone !== 'mainland');
+    const hit = (object, gear) => {
+      mission.gear = gear;
+      assert.equal(game.strikeRestriction(map, mission, object, gear).error, undefined);
+      game.resolveSortie(map, mission, object);
+    };
+    const disable = (object, gear) => {
+      while ((object.bridge?.defense ?? object.health) > 0) hit(object, gear);
+    };
+    const scout = game.createFlight(map, 'scout');
+    const mark = object => {
+      assert.equal(game.markScoutContact(scout, {object, position: game.objectPosition(object, 4)}), true);
+    };
+    const next = chapter => {
+      assert.equal(mission.chapter, chapter - 1);
+      assert.ok(game.storyProgress(map, mission).complete, game.storyChapters[chapter - 1].title);
+      assert.equal(game.advanceStory(map, mission), chapter < game.storyChapters.length);
+    };
+
+    assert.equal(game.storyChapters.length, 18);
+    assert.equal(mission.gear, 'scout');
+    assert.equal(game.advanceStory(map, mission), false);
+    assert.ok(game.strikeRestriction(map, mission, get('command'), 'jet').error);
+    mark(get('jammer'));
+    mark(get('ship'));
+    next(1);
+    disable(get('jammer'), 'fpv');
+    next(2);
+    disable(get('ship'), 'boat');
+    next(3);
+    disable(get('bridge'), 'slow');
+    next(4);
+    disable(get('airfield'), 'jet');
+    next(5);
+    disable(get('defense'), 'fpv');
+    next(6);
+    disable(get('arch'), 'jet');
+    next(7);
+    disable(get('reserve'), 'jet');
+    next(8);
+    all('ship').forEach(object => disable(object, 'boat'));
+    next(9);
+    all('gun').forEach(object => disable(object, 'fpv'));
+    next(10);
+    mark(get('harbor'));
+    next(11);
+    disable(get('harbor'), 'jet');
+    next(12);
+    all('bridge').forEach(object => disable(object, 'slow'));
+    assert.equal(game.reinforcementRoutes(map).cut, true);
+    next(13);
+    all('reserve').forEach(object => disable(object, 'fpv'));
+    next(14);
+    assert.equal(game.acceptPeace(map, mission, get('command')), false);
+    if (route === 'uprising') {
+      assert.equal(game.decideCivilianResponse(map, mission, 'uprising'), false);
+      game.advanceMission(map, mission, 5);
+      assert.equal(game.civilianStatus(map, mission).canRise, true);
+    }
+    assert.ok(game.decideCivilianResponse(map, mission, route === 'uprising' ? 'uprising' : 'corridor'));
+    assert.equal(game.decideCivilianResponse(map, mission, 'uprising'), false);
+    next(15);
+    mark(get('command'));
+    next(16);
+    if (route !== 'uprising') {
+      assert.equal(game.advanceStory(map, mission), false);
+      all('camp').forEach(object => disable(object, 'jet'));
+    }
+    if (route === 'clear') {
+      all('defense').forEach(object => disable(object, 'fpv'));
+      all('jammer').forEach(object => disable(object, 'fpv'));
+    }
+    next(17);
+    if (route === 'clear') hit(get('command'), 'jet');
+    else assert.equal(game.acceptPeace(map, mission, get('command')), true);
+    assert.equal(mission.victory, route === 'clear' ? 'clear' : 'isolate');
+    next(18);
+    assert.equal(game.decideCivilianResponse(map, mission, 'corridor'), false);
+  }
+});
+
+test('story reinforcements use either route until the last bridge and the naval base are closed', () => {
+  for (const survivingRoute of ['land', 'sea']) {
+    const map = game.createMap(48721);
+    const mission = game.createStory(map);
+    const harbor = map.objects.find(object => object.kind === 'harbor');
+    const reserves = () => map.objects.filter(object => object.kind === 'reserve' && object.health > 0);
+    for (const bridge of map.bridges.slice(survivingRoute === 'land' ? 1 : 0)) bridge.defense = 0;
+    if (survivingRoute === 'land') harbor.health = 0;
+    mission.gear = 'slow';
+    game.resolveSortie(map, mission, map.refinery);
+    for (let wave = 0; wave < 7; wave++) {
+      const events = game.advanceMission(map, mission, mission.nextWave - mission.turn);
+      assert.ok(events.some(event => event.includes(survivingRoute === 'land' ? 'через мост' : 'с моря')));
+      assert.equal(reserves().length, 1);
+      assert.equal(reserves()[0].zone, 'island');
+      reserves()[0].health = 0;
+    }
+    assert.equal(mission.wave, 7);
+    harbor.health = 0;
+    map.bridges[0].defense = 0;
+    game.advanceMission(map, mission, 30);
+    assert.equal(mission.wave, 7);
+    assert.equal(game.missionGoals(map, mission).outstandingWaves, 0);
+  }
+});
+
+test('civilian shortages progress by turn, and a protected corridor changes their outcome', () => {
+  const map = game.createMap(48721);
+  const mission = game.createStory(map);
+  const civilianChapter = game.storyChapters.findIndex(chapter => chapter.civilianChoice);
+  mission.chapter = civilianChapter;
+  assert.equal(game.decideCivilianResponse(map, mission, 'corridor'), false);
+  game.advanceMission(map, mission, 2);
+  assert.ok(game.civilianStatus(map, mission).supplies.every(supply => supply.state === 'доступно'));
+  for (const bridge of map.bridges) bridge.defense = 0;
+  map.objects.find(object => object.kind === 'harbor').health = 0;
+  game.advanceMission(map, mission, 5);
+  const crisis = game.civilianStatus(map, mission);
+  assert.equal(crisis.supplies.length, 5);
+  assert.ok(crisis.supplies.every(supply => supply.state === 'дефицит'));
+  assert.equal(crisis.canRise, true);
+
+  const copy = game.createMap(48721);
+  const restored = game.createStory(copy);
+  game.restoreStoryState(copy, restored, JSON.parse(JSON.stringify(game.saveStoryState(map, mission))));
+  assert.deepEqual(game.civilianStatus(copy, restored), crisis);
+  assert.ok(game.decideCivilianResponse(copy, restored, 'corridor'));
+  game.advanceMission(copy, restored, 20);
+  assert.equal(game.civilianStatus(copy, restored).canRise, false);
+  assert.ok(game.civilianStatus(copy, restored).supplies.every(supply => supply.state === 'поступает помощь'));
+  assert.equal(game.decideCivilianResponse(copy, restored, 'uprising'), false);
+});
+
+test('story save restores markers, damage, reinforcements and the current briefing', () => {
+  const map = game.createMap(48721);
+  const mission = game.createStory(map);
+  const ship = map.objects.find(object => object.kind === 'ship');
+  const bridge = map.objects.find(object => object.kind === 'bridge');
+  const scout = game.createFlight(map, 'scout');
+  assert.equal(game.markScoutContact(scout, {object: ship, position: game.objectPosition(ship, 3)}), true);
+  assert.equal(game.markScoutContact(scout, {object: bridge, position: game.objectPosition(bridge, 3)}), true);
+  game.advanceStory(map, mission);
+  game.advanceMission(map, mission, 12);
+  mission.gear = 'slow';
+  game.resolveSortie(map, mission, bridge);
+  const reserve = map.objects.find(object => object.kind === 'reserve');
+  mission.gear = 'jet';
+  game.resolveSortie(map, mission, reserve);
+
+  const copy = game.createMap(48721);
+  const restored = game.createStory(copy);
+  game.restoreStoryState(copy, restored, JSON.parse(JSON.stringify(game.saveStoryState(map, mission))));
+  assert.deepEqual(game.saveStoryState(copy, restored), game.saveStoryState(map, mission));
+  assert.equal(copy.objects[bridge.id].bridge, copy.bridges.find(item => item === copy.objects[bridge.id].bridge));
+  assert.equal(game.storyProgress(copy, restored).complete, false);
+  assert.equal(game.storyChapters[restored.chapter].title, 'Чужой голос');
+});
+
+test('old campaign saves resume at the new chapters with their existing damage', () => {
+  const map = game.createMap(48721);
+  const mission = game.createStory(map);
+  const bridge = map.objects.find(object => object.kind === 'bridge');
+  bridge.bridge.defense = 0;
+  const saved = JSON.parse(JSON.stringify(game.saveStoryState(map, mission)));
+  delete saved.mission.civilians;
+  saved.mission.chapter = 10;
+  const copy = game.createMap(48721);
+  const restored = game.createStory(copy);
+  game.restoreStoryState(copy, restored, saved);
+  assert.equal(game.storyProgress(copy, restored).chapter.title, 'Последний караул');
+  assert.equal(copy.objects[bridge.id].bridge.defense, 0);
+  assert.equal(game.civilianStatus(copy, restored).days, 0);
+});
 
 function recoveryMap(saved) {
   const map = game.createMap(48721);

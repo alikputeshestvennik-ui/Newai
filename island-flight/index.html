@@ -147,6 +147,29 @@ body.briefing .mission{display:block}
 #startSortie{min-height:44px;padding-inline:14px}
 .recovery-status{margin:6px 0 0;color:#bafff5;font-size:11px;line-height:1.35}
 .recovery-status progress{width:72px;height:7px;accent-color:#8fe7ec;vertical-align:middle;margin-left:6px}
+.story-brief{display:grid;gap:8px;margin-bottom:10px}
+.mission .story-brief h2{margin:0;font-size:clamp(17px,2.5vw,23px);line-height:1.15}
+.story-brief #storyAct{font:700 11px var(--mono);color:var(--lime)}
+.mission .story-brief #storyTask{color:var(--ink);font-weight:700}
+.mission .story-brief #storyReport{color:var(--lime)}
+.story-actions{display:flex;flex-wrap:wrap;gap:6px}.story-actions button{min-height:40px;margin:0}
+#storyAdvance,#storyPeace,#civilianCorridor{background:var(--lime);color:#19251b}
+.mission details{margin:0 0 8px}.mission summary{padding:7px 0;cursor:pointer;font-size:12px;color:var(--ink)}
+.civilian-supplies{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:5px;margin:7px 0;padding:0;list-style:none}
+.civilian-supplies li{padding:5px 7px;border-left:2px solid var(--line);font-size:12px;color:var(--muted)}
+.civilian-supplies li[data-shortage]{border-color:#e6a177;color:#ffd0ab}
+.civilian-supplies strong{display:block;color:var(--ink)}
+#civilianActions{margin:8px 0}
+#storyLog{margin:2px 0 5px;padding-left:21px;font-size:12px;color:var(--muted)}
+#storyLog li{margin-bottom:6px}#storyLog strong{color:var(--ink)}
+#storyFlight{color:#d8f89a}
+@media(max-width:710px){
+  .mission{width:min(465px,calc(100vw - 36px))}
+  body.briefing #sectorDock{width:max(110px,calc(100vw - 515px))}
+  body.briefing #sectorDock p{display:none}
+  body.briefing #sectorDock button{max-width:100%;padding-inline:7px}
+}
+@media(max-width:550px){body.briefing #sectorDock{display:none}}
 </style>
 </head>
 <body>
@@ -160,21 +183,50 @@ body.briefing .mission{display:block}
     </div>
     <div class="training-actions">
       <button class="mission-step" type="button" id="startLesson" disabled>Подготовка сцены…</button>
-      <button class="mission-step" type="button" id="startMission">После шторма →</button>
+      <button class="mission-step" type="button" id="startMission">В кампанию</button>
     </div>
   </section>
-  <div class="intro" id="missionIntro" hidden><div><h1>Островной район</h1><p>Демилитаризуйте остров или изолируйте его и добейтесь мира.</p></div><div class="code" id="seed"></div></div>
+  <div class="intro" id="missionIntro" hidden><div><h1>Островной район</h1><p>Остановите подкрепления с материка и освободите остров.</p></div><div class="code" id="seed"></div></div>
   <section class="mission" id="mission" aria-label="Цели миссии" hidden>
+    <section class="story-brief" aria-labelledby="storyTitle">
+      <p id="storyAct"></p>
+      <h2 id="storyTitle"></h2>
+      <p id="storyNarrative"></p>
+      <p id="storyTask" role="status"></p>
+      <p id="storyReport" hidden></p>
+      <div class="story-actions">
+        <button class="mission-step" type="button" id="storyAdvance" hidden>Следующая глава</button>
+        <button class="mission-step" type="button" id="storyPeace" hidden>Передать условия мира</button>
+        <button class="mission-step" type="button" id="storyClose">На карту</button>
+      </div>
+    </section>
+    <details id="civilianPanel">
+      <summary>Городской совет и снабжение</summary>
+      <p id="civilianReport" role="status"></p>
+      <ul class="civilian-supplies" id="civilianSupplies"></ul>
+      <div class="story-actions" id="civilianActions" hidden>
+        <button class="mission-step" type="button" id="civilianCorridor">Открыть гуманитарный коридор</button>
+        <button class="mission-step" type="button" id="civilianWait">Следующая сводка</button>
+        <button class="mission-step" type="button" id="civilianUprising" hidden>Поддержать выступление жителей</button>
+      </div>
+    </details>
+    <details id="storyJournal" hidden><summary>Журнал кампании</summary><ol id="storyLog"></ol></details>
+    <details id="storyConditions"><summary>Обстановка и условия финала</summary>
     <div class="mission-grid">
       <div id="clearGoal"><h2>Ликвидация контингента</h2><progress id="clearProgress" aria-label="Ликвидация контингента"></progress><p id="clearDetail"></p></div>
-      <div id="isolateGoal"><h2>Изоляция острова</h2><progress id="isolateProgress" aria-label="Изоляция острова"></progress><p id="isolateDetail"></p></div>
-      <div class="mission-logistics"><h2>Поддержка с материка</h2><p id="supportDetail"></p><button class="mission-step" type="button" id="advanceTurn">Пропустить ход</button> <button class="mission-step" type="button" id="restartMission" hidden>Начать заново</button></div>
+      <div id="isolateGoal"><h2>Переговоры о разоружении</h2><progress id="isolateProgress" aria-label="Переговоры о разоружении"></progress><p id="isolateDetail"></p></div>
+      <div class="mission-logistics"><h2>Поддержка с материка</h2><p id="supportDetail"></p><button class="mission-step" type="button" id="advanceTurn">Следующий ход</button></div>
     </div>
     <canvas id="mini" class="minimap" width="320" height="280" role="img" aria-label="Схема района с обнаруженными объектами. Север вверху."></canvas>
     <label for="sectorSelect">Разведданные</label>
     <select id="sectorSelect" class="object-filter"></select>
-    <p id="missionReport" role="status"></p>
-    <button class="mission-step" type="button" id="recoveryMode">После шторма</button>
+    </details>
+    <p id="missionReport" role="status" hidden></p>
+    <div class="story-actions">
+      <button class="mission-step" type="button" id="schoolMode">Учебный центр</button>
+      <button class="mission-step" type="button" id="recoveryMode">После шторма</button>
+      <button class="mission-step" type="button" id="restartMission" hidden>Начать заново</button>
+    </div>
   </section>
   <div class="layout" id="layout" data-training>
     <section class="viewport" aria-label="Интерактивная карта">
@@ -192,6 +244,7 @@ body.briefing .mission{display:block}
           <p class="flight-instruction" id="flightDefense" data-alert hidden></p>
           <label class="flight-fuel">Заряд <progress id="flightPower" max="100"></progress><span id="flightPowerText"></span></label>
           <p class="flight-instruction" id="flightHint" role="status"></p>
+          <p class="flight-instruction" id="storyFlight" hidden></p>
           <p class="recovery-status" id="flightRecovery" hidden><span id="flightRecoveryText"></span><progress id="flightWork" max="1" aria-label="Ход работы" hidden></progress></p>
           <p class="flight-instruction" id="flightKeys">WASD / стрелки · E вверх, Q вниз</p>
         </div>
@@ -614,8 +667,30 @@ function isMilitaryTarget(object) {
   return ['garrison', 'reinforcement'].includes(targetRules[object.kind].role);
 }
 
+const activeIslandReserves = map => map.objects.filter(object =>
+  object.kind === 'reserve' && object.zone === 'island' && !isInactive(object));
+
+function reinforcementRoutes(map) {
+  const bridges = map.bridges.flatMap((bridge, index) => bridge.defense > 0 ? [index] : []);
+  const harbor = map.objects.find(object => object.kind === 'harbor');
+  const sea = Boolean(harbor && !isInactive(harbor));
+  return {bridges, harbor, sea, cut: !bridges.length && !sea};
+}
+
 function missionGoals(map, mission) {
   const island = map.objects.filter(object => object.zone !== 'mainland' && targetRules[object.kind].role === 'garrison');
+  if (mission.civilians) {
+    const {bridges, sea, cut} = reinforcementRoutes(map);
+    const reserves = activeIslandReserves(map).length;
+    const cooperation = mission.civilians.decision === 'uprising'
+      || island.filter(object => object.kind === 'camp').every(isInactive);
+    return {
+      fullLeft: island.filter(object => !isInactive(object)).length + reserves + Number(!cut),
+      isolateLeft: bridges.length + Number(sea) + Number(!cooperation),
+      fullTotal: island.length + reserves + 2, isolateTotal: map.bridges.length + 3,
+      outstandingWaves: Number(!cut)
+    };
+  }
   const reserves = map.objects.filter(object => object.kind === 'reserve');
   const isolate = map.objects.filter(object => ['power', 'crossing'].includes(targetRules[object.kind].role)
     || ['camp', 'harbor'].includes(object.kind));
@@ -629,7 +704,7 @@ function missionGoals(map, mission) {
 }
 
 function acceptPeace(map, mission, command) {
-  if (mission.victory || missionGoals(map, mission).isolateLeft) return false;
+  if (mission.victory || !storyAllowsEnding(mission) || missionGoals(map, mission).isolateLeft) return false;
   for (const object of map.objects) {
     if (object.zone !== 'mainland' && isMilitaryTarget(object) && !isInactive(object)) object.state = 'disarmed';
   }
@@ -650,6 +725,9 @@ function shorePressure(map) {
 
 function strikeRestriction(map, mission, object, gear) {
   if (mission.victory || isInactive(object)) return {error: 'Цель недоступна.'};
+  if (object.kind === 'command' && !storyAllowsEnding(mission)) {
+    return {error: 'Связь с Центром откроется в финальной главе.'};
+  }
   const rule = targetRules[object.kind];
   const airStrike = rule.airStrike && ['fpv', 'slow', 'jet'].includes(gear);
   if (gear !== rule.gear && !airStrike) {
@@ -668,7 +746,12 @@ function advanceMission(map, mission, turns) {
     if (mission.turn === mission.refineryUntil) {
       map.refinery.state = 'active';
       events.push('НПЗ возобновил работу.');
-    } else if (mission.turn < mission.refineryUntil) {
+    }
+    if (mission.civilians) {
+      advanceStoryTurn(map, mission, events);
+      continue;
+    }
+    if (mission.turn < mission.refineryUntil) {
       mission.nextWave++;
       continue;
     }
@@ -694,13 +777,70 @@ function advanceMission(map, mission, turns) {
   return events;
 }
 
+const civilianSupplies = [
+  ['Продовольствие', 2], ['Топливо', 1], ['Электричество', 3], ['Вода', 4], ['Интернет', 5]
+];
+const uprisingDay = Math.max(...civilianSupplies.map(([, day]) => day));
+
+function civilianStatus(map, mission) {
+  const {days, decision} = mission.civilians;
+  const cut = reinforcementRoutes(map).cut;
+  const canRise = cut && !decision && days >= uprisingDay;
+  const status = mission.victory ? 'Началось восстановление.' : decision === 'corridor'
+    ? 'Риф проводит гражданские грузы под нейтральным флагом.' : decision === 'uprising'
+      ? 'Жители выступили против гарнизона. Соль говорит от имени городского совета.'
+      : canRise ? 'Городской совет готов объявить о выступлении.' : cut
+        ? 'Запасы сокращаются. Совет ждёт решения по гражданским грузам.'
+        : 'Риф принимает сводки от островного совета.';
+  return {days, decision, canRise, status, supplies: civilianSupplies.map(([label, day]) => ({
+    label, state: mission.victory ? 'восстанавливается' : decision === 'corridor' ? 'поступает помощь'
+      : days >= day ? 'дефицит' : days ? 'по норме' : 'доступно'
+  }))};
+}
+
+function decideCivilianResponse(map, mission, decision) {
+  if (mission.victory || mission.civilians.decision || !storyChapters[mission.chapter].civilianChoice
+      || !reinforcementRoutes(map).cut) return false;
+  if (decision !== 'corridor' && (decision !== 'uprising' || !civilianStatus(map, mission).canRise)) return false;
+  mission.civilians.decision = decision;
+  return true;
+}
+
+function advanceStoryTurn(map, mission, events) {
+  const {bridges, harbor, sea, cut} = reinforcementRoutes(map);
+  const civilians = mission.civilians;
+  if (cut) {
+    if (civilians.decision === 'corridor' || civilians.days >= uprisingDay) return;
+    civilians.days++;
+    if (civilians.days === 1) events.push('Военные поставки остановлены. Городской совет сообщает о первых перебоях.');
+    if (civilians.days === uprisingDay) events.push('Соль вышла в эфир: городской совет готов выступить против гарнизона.');
+    return;
+  }
+  if (mission.turn < mission.nextWave) return;
+  const active = activeIslandReserves(map);
+  if (active.length >= 3) return;
+  const naval = sea && (!bridges.length || mission.wave % 2 === 1);
+  const landRoutes = bridges.map((_, index) => bridges[(mission.wave + index) % bridges.length]);
+  const sites = naval
+    ? map.reserveSites.flat().map(pair => pair.island).sort((a, b) => distance(a, harbor) - distance(b, harbor))
+    : landRoutes.flatMap(index => map.reserveSites.map(row => row[index].island));
+  const site = sites.find(point => active.every(unit => distance(unit, point) > 7));
+  if (!site) return;
+  mission.wave++;
+  mission.nextWave = mission.turn + 5;
+  map.objects.push({id: map.objects.length, kind: 'reserve', title: `Подкрепление ${mission.wave}`,
+    ...site, health: targetRules.reserve.health, discovered: true, lastKnown: site,
+    motion: {radius: 2.2, phase: mission.wave, period: 18}});
+  events.push(naval ? 'Подкрепление прибыло с моря.' : 'Подкрепление прибыло через мост.');
+}
+
 function resolveSortie(map, mission, object) {
   const {gear} = mission;
   let result;
   object.discovered = true;
   if (object.kind === 'refinery') {
     object.state = 'offline';
-    const budgetLoss = Math.min(mission.budget, refineryCost);
+    const budgetLoss = mission.civilians ? 0 : Math.min(mission.budget, refineryCost);
     mission.budget -= budgetLoss;
     mission.refineryUntil = mission.turn + 1 + refineryPause;
     result = `НПЗ остановлен на ${refineryPause} хода.`;
@@ -717,6 +857,198 @@ function resolveSortie(map, mission, object) {
   }
   if (mission.victory) mission.turn++;
   return {result, events: advanceMission(map, mission, 1)};
+}
+
+const disabledSites = (map, ...kinds) => map.objects.filter(object => kinds.includes(object.kind) && isInactive(object)).length;
+const storyChapters = [
+  {
+    act: 'I · Чужой эфир', title: 'Позывной «Север»', gear: 'scout',
+    briefing: 'Три дня остров отвечал одним и тем же сообщением: «Пролив открыт». Сегодня на этой частоте заговорила архивистка Соль. Она успела сказать: «Не верьте записи», и пропала. Оператор связи Лея поднимает разведчик, пока штаб решает, кому верить.',
+    task: 'Разведчик · вручную отметьте два разных объекта', goal: 2,
+    count: map => map.objects.filter(object => object.marked).length,
+    report: 'Лея сверила снимки с журналом эфира. «Север» звучал в двух местах одновременно.'
+  }, {
+    title: 'Чужой голос', gear: 'fpv',
+    briefing: 'На старой записи Соль назвала себя архивисткой, но в повторе представилась начальником гарнизона. Лея выделила на плёнке второй голос. Он появляется только тогда, когда в эфире работает станция помех.',
+    task: 'FPV · выведите из строя одну установку РЭБ', goal: 1, count: map => disabledSites(map, 'jammer'),
+    report: 'В паузе между повторами слышен живой голос. Капитан Риф ждёт ответа с пролива.'
+  }, {
+    title: 'Мёртвая вода', gear: 'boat',
+    briefing: 'Риф вёл ночную переправу, пока патруль не закрыл фарватер. С ним несколько пассажиров, и никто на борту не знает, кто отдаёт приказы. Капитан просит дать ему время уйти за мыс.',
+    task: 'БЭК · выведите из строя один патрульный корабль', goal: 1, count: map => disabledSites(map, 'ship'),
+    report: 'Риф дошёл до укрытия. Вместо благодарности он прислал фотографию старого пропуска с подписью Соль.'
+  }, {
+    title: 'Ключ от пролива', gear: 'slow',
+    briefing: 'На обороте пропуска остался список переправ. По ним на остров едут машины с одинаковыми номерами. Соль когда-то оформляла эти журналы и сделала копию до того, как сменилось командование.',
+    task: 'Ударный · закройте одну из обычных переправ', goal: 1, count: map => disabledSites(map, 'bridge'),
+    report: 'Из дорожного эфира исчез один позывной. Другой вывел Лею на ведомственный архив.'
+  }, {
+    act: 'II · Голоса из архива', title: 'Ночной архив', gear: 'jet',
+    briefing: 'На аэродромах и в частях пользуются одной сетью. Под её аварийным сигналом Соль спрятала журнал приказов. Лея уже принимает фрагменты, но каждый новый сетевой сеанс обрывает запись на одном и том же месте.',
+    task: 'Реактивный · выведите из строя одну часть или аэродром', goal: 1,
+    count: map => disabledSites(map, 'camp', 'airfield'),
+    report: 'Прошёл первый полный фрагмент. Приказ о закрытии пролива подписали именем человека, который давно покинул остров.'
+  }, {
+    title: 'Старая запись', gear: 'fpv',
+    briefing: 'Соль снова вышла в эфир и попросила открыть следующий фрагмент при свидетелях. В это время гарнизон объявил второй тревожный сбор. Лея узнаёт в сообщении склейки из тех же старых записей.',
+    task: 'FPV · выведите из строя одну установку ПВО', goal: 1, count: map => disabledSites(map, 'defense'),
+    report: 'Второй фрагмент приняли на обоих берегах. Теперь каждый слышал, как собирались приказы.'
+  }, {
+    title: 'Мост на рассвете', gear: 'jet',
+    briefing: 'К рассвету Риф вывез последних пассажиров к маяку. Гарнизон в это время перенёс движение на арочную переправу. Вместе с машинами по ней везут новый комплект бланков и плёнок.',
+    task: 'Реактивный · закройте арочную переправу', goal: 1, count: map => disabledSites(map, 'arch'),
+    report: 'Переправа закрыта. Лея слышит, как диспетчер с материка перебирает оставшиеся маршруты.'
+  }, {
+    title: 'Пустые номера', gear: 'fpv',
+    briefing: 'Соль передаёт номера машин из материкового путевого листа. Лея замечает, что у части колонны есть отметка морского диспетчера. Даже когда мост пуст, те же машины появляются на острове.',
+    task: 'Перехватите хотя бы одно прибывшее подкрепление', goal: 1,
+    count: map => Number(reinforcementRoutes(map).cut
+      || map.objects.some(object => object.kind === 'reserve' && object.zone === 'island' && isInactive(object))),
+    report: 'Риф узнаёт на снимках груз с ночного рейса. У гарнизона есть второй путь.'
+  }, {
+    act: 'III · Пролив', title: 'Последний караул', gear: 'boat',
+    briefing: 'Риф ждёт у маяка. С берега он видит два патруля, которые разворачивают малые суда и пропускают военные рейсы. Капитан готов встретить Соль на воде, когда путь освободится.',
+    task: 'БЭК · выведите из строя оба патрульных корабля', goal: 2, count: map => disabledSites(map, 'ship'),
+    report: 'Риф подходит к маяку. Соль приносит журнал отправлений.'
+  }, {
+    title: 'Огни у причала', gear: 'fpv',
+    briefing: 'В журнале стоят две одинаковые подписи. Лея сверяет их с голосами береговых расчётов. Пока они держат берег, Риф не может забрать двух свидетелей.',
+    task: 'FPV · выведите из строя оба военных береговых расчёта', goal: 2, count: map => disabledSites(map, 'gun'),
+    report: 'Свидетели поднялись на борт. Один из них был диспетчером военно-морской базы.'
+  }, {
+    title: 'Рейс без номера', gear: 'scout',
+    briefing: 'Диспетчер рисует на полях журнала два пирса. У одного ждут военные транспорты, у другого — лодки рыбаков. Лея просит подтвердить расположение базы по снимку.',
+    task: 'Разведчик · поставьте метку на военно-морскую базу', goal: 1,
+    count: map => Number(map.objects.some(object => object.kind === 'harbor' && (object.marked || isInactive(object)))),
+    report: 'Военный причал опознан. Риф передаёт рыбакам, где ему ждать их лодки.'
+  }, {
+    title: 'Второй путь', gear: 'jet',
+    briefing: 'Рыбаки у маяка. Диспетчер слышит, как гарнизон запрашивает ещё один рейс с материка. Отметка разведчика уже в кабине реактивного.',
+    task: 'Реактивный · выведите из строя военно-морскую базу', goal: 1, count: map => disabledSites(map, 'harbor'),
+    report: 'Военный причал замолчал. Материк ищет путь по оставшимся мостам.'
+  }, {
+    title: 'Последняя переправа', gear: 'slow',
+    briefing: 'Лея сводит в журнале четыре переправы. Гарнизон может перебрасывать войска через любую из оставшихся. Совет предупреждает: после закрытия пролива Рифу понадобится особый пропуск для гражданских рейсов.',
+    task: 'Закройте все четыре моста · ударный для обычных, реактивный для арочного', goal: 4,
+    count: map => disabledSites(map, 'bridge', 'arch'),
+    report: 'Военные рейсы с материка остановлены. На острове ещё есть прибывшие отряды.'
+  }, {
+    act: 'IV · Решение острова', title: 'Последние машины', gear: 'fpv',
+    briefing: 'На островной частоте остались позывные отрядов, успевших переправиться. Риф собирает сводки от городского совета. С каждым днём жители всё чаще говорят о нехватке привычных вещей.',
+    task: 'Уберите оставшиеся подкрепления на острове', goal: 1, count: map => Number(!activeIslandReserves(map).length),
+    report: 'Прибывших отрядов на карте больше нет. Городской совет просит прямого разговора.'
+  }, {
+    title: 'Голоса с берега', civilianChoice: true,
+    briefing: 'Совет докладывает о запасах, воде и связи. Риф готов провести помощь под нейтральным флагом. Соль говорит, что при затяжной блокаде городской совет может открыто выступить против гарнизона.',
+    task: 'Откройте гуманитарный коридор или поддержите выступление жителей', goal: 1,
+    count: (_map, mission) => Number(Boolean(mission.civilians.decision)),
+    report: mission => mission.civilians.decision === 'uprising'
+      ? 'Жители выходят на площади. Совет берёт на себя переговоры о разоружении.'
+      : 'Риф повёл первый гражданский рейс. Совет открыл пункты выдачи помощи.'
+  }, {
+    title: 'Обратный адрес', gear: 'scout',
+    briefing: 'Соль возвращается к строчке из первого журнала. В ней есть адрес, откуда все эти дни шли записи. Лея сверяет его со снимком и ищет здание, где ещё отвечают на вызовы.',
+    task: 'Разведчик · поставьте метку на Центр принятия решений', goal: 1,
+    count: map => Number(map.objects.some(object => object.kind === 'command' && object.marked)),
+    report: 'Лея открыла прямую линию. В Центре просят назвать условия.'
+  }, {
+    title: 'Два исхода',
+    briefing: 'Центр готов обсуждать разоружение, когда обе островные части потеряют опору или жители выступят через городской совет. Если гарнизон будет полностью выведен из строя, останется последний вылет.',
+    task: 'Выполните условия переговоров или военного финала', goal: 1,
+    count: (map, mission) => {
+      const {fullLeft, isolateLeft} = missionGoals(map, mission);
+      return Number(!fullLeft || !isolateLeft);
+    },
+    report: 'Лея держит прямую линию. Центр впервые отвечает своим голосом.'
+  }, {
+    title: 'Открытый эфир',
+    briefing: 'Соль включает запись для архива, Риф ждёт у маяка. Условия разоружения можно передать из брифинга. Для последнего вылета откройте карту и проверьте состояние гарнизона.',
+    task: 'Освободите остров', goal: 1,
+    count: (_map, mission) => Number(Boolean(mission.victory)),
+    report: mission => {
+      if (mission.victory === 'clear') return 'Военные позывные стихли. Риф везёт на остров ремонтную бригаду, а Соль читает в открытом эфире список тех, кого ждут дома.';
+      if (mission.civilians.decision === 'uprising') return 'По требованию городского совета Центр объявил разоружение. Соль зачитала его приказ на площади. Риф повёл к острову первый рейс с помощью.';
+      return 'Центр подтвердил разоружение в открытом эфире. Риф возвращается с гражданскими грузами, а Соль передаёт передатчик городскому совету.';
+    }
+  }
+];
+
+function createStory(map) {
+  return {...createMission(map), chapter: 0, gear: storyChapters[0].gear, civilians: {days: 0, decision: ''}};
+}
+
+function chapterReport(chapter, mission) {
+  return typeof chapter.report === 'function' ? chapter.report(mission) : chapter.report;
+}
+
+function storyAllowsEnding(mission) {
+  return mission.chapter === undefined || mission.chapter === storyChapters.length - 1;
+}
+
+function storyProgress(map, mission) {
+  const chapter = storyChapters[mission.chapter];
+  const value = Math.min(chapter.goal, chapter.count(map, mission));
+  return {chapter, value, complete: value === chapter.goal};
+}
+
+function advanceStory(map, mission) {
+  if (storyAllowsEnding(mission) || !storyProgress(map, mission).complete) return false;
+  mission.chapter++;
+  mission.gear = storyChapters[mission.chapter].gear ?? mission.gear;
+  return true;
+}
+
+const storyObjectFields = ['health', 'state', 'discovered', 'marked'];
+const storyPositionFields = ['lastKnown', 'markedPosition', 'wreck'];
+
+function saveStoryState(map, mission) {
+  const objects = map.objects.map(object => {
+    const entry = Object.fromEntries(storyObjectFields.filter(key => object[key] !== undefined)
+      .map(key => [key, object[key]]));
+    for (const key of storyPositionFields) {
+      if (!object[key]) continue;
+      const {x, z, bearing} = object[key];
+      entry[key] = {x, z, bearing};
+    }
+    if (object.bridge) entry.defense = object.bridge.defense;
+    if (object.kind === 'reserve') {
+      const {id, kind, title, x, z, bearing, zone, motion} = object;
+      Object.assign(entry, {id, kind, title, x, z, bearing, zone});
+      if (motion) entry.motion = {...motion};
+    }
+    return entry;
+  });
+  return {seed: map.seed, mission: {...mission, civilians: {...mission.civilians}}, objects};
+}
+
+function restoreStoryState(map, mission, saved) {
+  if (saved?.seed !== map.seed || !Array.isArray(saved.objects) || !saved.mission) return;
+  const {chapter, gear, victory} = saved.mission;
+  if (!Number.isInteger(chapter) || !storyChapters[chapter] || !Object.hasOwn(fleet, gear)
+      || !['', 'clear', 'isolate'].includes(victory)) return;
+  const {civilians} = saved.mission;
+  Object.assign(mission, saved.mission);
+  if (!civilians) {
+    mission.chapter = victory ? storyChapters.length - 1 : Math.min(chapter, 8);
+    mission.civilians = {days: 0, decision: ''};
+  } else {
+    mission.civilians = {
+      days: Number.isInteger(civilians.days) ? clamp(civilians.days, 0, uprisingDay) : 0,
+      decision: ['corridor', 'uprising'].includes(civilians.decision) ? civilians.decision : ''
+    };
+  }
+  for (const [index, entry] of saved.objects.entries()) {
+    if (!entry) continue;
+    const object = map.objects[index];
+    if (object) {
+      for (const key of [...storyObjectFields, ...storyPositionFields]) {
+        if (entry[key] !== undefined) object[key] = entry[key];
+      }
+      if (object.bridge && Number.isFinite(entry.defense)) object.bridge.defense = entry.defense;
+    } else if (entry.kind === 'reserve' && entry.id === map.objects.length) {
+      map.objects.push({...entry});
+    }
+  }
 }
 
 const flightProfiles = {
@@ -2765,9 +3097,10 @@ let activeFlight;
 let previewFlight;
 let training = true;
 let trainingGear = 'fpv';
-let classicSession;
+let storySession;
 let recoverySession;
 let briefingOpen = false;
+const storySaveKey = 'island.story.v1';
 const recoverySaveKey = 'island.recovery.v1';
 let savedLessons = [];
 try { const saved=JSON.parse(localStorage.getItem('island.lessons.v1')); if(Array.isArray(saved)) savedLessons=saved.filter(key=>key in fleet); } catch {}
@@ -2791,7 +3124,10 @@ const fleetButtons = Object.entries(fleet).map(([gear, {name}]) => {
       mission.gear = gear;
       ui('objectFeedback').hidden = true;
       if (map.recovery) renderRecovery();
-      else renderFleet();
+      else {
+        renderFleet();
+        saveStory();
+      }
       prepareSortie();
       renderObjectCard();
     }
@@ -2814,7 +3150,8 @@ function renderFleet() {
   for (const {gear: option, button} of fleetButtons) {
     button.setAttribute('aria-pressed', String(option === gear));
     button.toggleAttribute('data-passed', training && passedLessons.has(option));
-    button.toggleAttribute('data-blocked', Boolean(map.recovery && recoveryJob(map.recovery, option).state === 'locked'));
+    button.toggleAttribute('data-blocked', map.recovery ? recoveryJob(map.recovery, option).state === 'locked'
+      : !training && !storyCanLaunch(option));
   }
   ui('selectedGear').textContent = fleet[gear].name;
   let warning = '';
@@ -2849,6 +3186,63 @@ function focusTraining() {
   requestDraw();
 }
 
+function saveStory() {
+  try { localStorage.setItem(storySaveKey, JSON.stringify(saveStoryState(map, mission))); } catch {}
+}
+
+function storyCanLaunch(gear = mission.gear) {
+  return mission.chapter !== 0 || gear === 'scout' || storyProgress(map, mission).complete;
+}
+
+function renderStory() {
+  const {chapter, value, complete} = storyProgress(map, mission);
+  const act = storyChapters.slice(0, mission.chapter + 1).reverse().find(entry => entry.act).act;
+  ui('storyAct').textContent = `Островной район · ${act} · ${mission.chapter + 1}/${storyChapters.length}`;
+  ui('storyTitle').textContent = chapter.title;
+  ui('storyNarrative').textContent = chapter.briefing;
+  ui('storyTask').textContent = `${chapter.task} · ${value}/${chapter.goal}`;
+  ui('storyReport').hidden = !complete;
+  ui('storyReport').textContent = complete ? chapterReport(chapter, mission) : '';
+  ui('storyAdvance').hidden = !complete || storyAllowsEnding(mission);
+  ui('storyPeace').hidden = !storyAllowsEnding(mission) || Boolean(mission.victory) || missionGoals(map, mission).isolateLeft > 0;
+  renderCivilians(chapter);
+  ui('storyJournal').hidden = mission.chapter === 0;
+  const log = ui('storyLog');
+  if (log.children.length !== mission.chapter) {
+    log.replaceChildren(...storyChapters.slice(0, mission.chapter).map(entry => {
+      const row = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = entry.title;
+      row.append(title, ` · ${chapterReport(entry, mission)}`);
+      return row;
+    }));
+  }
+  ui('sortieTask').textContent = mission.victory ? 'Кампания завершена' : complete ? `Глава завершена · ${chapter.title}` : chapter.title;
+}
+
+function renderCivilians(chapter) {
+  const {days, decision, canRise, status, supplies} = civilianStatus(map, mission);
+  ui('civilianReport').textContent = days && !mission.victory ? `День блокады ${days} · ${status}` : status;
+  ui('civilianSupplies').replaceChildren(...supplies.map(({label, state}) => {
+    const row = document.createElement('li');
+    const name = document.createElement('strong');
+    name.textContent = label;
+    row.toggleAttribute('data-shortage', state === 'дефицит');
+    row.append(name, state);
+    return row;
+  }));
+  ui('civilianActions').hidden = Boolean(mission.victory || decision || !chapter.civilianChoice);
+  ui('civilianWait').hidden = canRise;
+  ui('civilianUprising').hidden = !canRise;
+}
+
+function renderStoryHud() {
+  const {chapter, value, complete} = storyProgress(map, mission);
+  const text = complete ? 'Глава завершена · вернитесь к заданию' : `${chapter.task} · ${value}/${chapter.goal}`;
+  const hud = ui('storyFlight');
+  if (hud.textContent !== text) hud.textContent = text;
+}
+
 function renderMission(report) {
   const {fullLeft, isolateLeft, fullTotal, isolateTotal, outstandingWaves} = missionGoals(map, mission);
   const victory = mission.victory;
@@ -2861,20 +3255,23 @@ function renderMission(report) {
   ui('clearGoal').hidden = victory === 'isolate';
   ui('isolateGoal').hidden = victory === 'clear';
   ui('clearDetail').textContent = victory === 'clear' ? 'Остров демилитаризован.'
-    : fullLeft ? `Осталось ${fullLeft} целей, включая будущие подкрепления.` : 'Центр доступен для реактивного дрона.';
+    : fullLeft ? `До последнего вылета осталось условий: ${fullLeft}.` : 'Центр доступен для реактивного дрона в финальной главе.';
   ui('isolateDetail').textContent = victory === 'isolate' ? 'Мир достигнут. Центр уцелел.'
-    : isolateLeft ? `Осталось ${isolateLeft} целей. Мосты, энергоснабжение и военные объекты.` : 'Центр готов принять условия мира.';
-  const blocked = mission.refineryUntil - mission.turn;
-  const openBridges = map.bridges.filter(bridge => bridge.defense > 0).length;
-  const support = victory ? 'Миссия завершена.' : blocked > 0 ? `НПЗ остановлен ещё на ${blocked} х.`
-    : outstandingWaves ? `${openBridges ? 'Подкрепление' : 'Подкрепление на материке'} через ${Math.max(1, mission.nextWave - mission.turn)} х.`
-      : 'Новых подкреплений нет.';
-  ui('supportDetail').textContent = `Ход ${mission.turn} · Бюджет ${mission.budget} · Мосты ${openBridges}/4. ${support}`;
+    : isolateLeft ? 'Закройте мосты и базу. Добейтесь выступления совета или выведите из строя обе островные части.'
+      : 'Центр готов принять условия мира в финальной главе.';
+  const {bridges, sea} = reinforcementRoutes(map);
+  const reserves = activeIslandReserves(map).length;
+  const support = victory ? 'Миссия завершена.' : !outstandingWaves ? 'Новых подкреплений нет.'
+    : reserves >= 3 ? 'Следующая группа ждёт отправления.' : `Следующий рейс через ${Math.max(1, mission.nextWave - mission.turn)} х.`;
+  ui('supportDetail').textContent = `Ход ${mission.turn} · Мосты ${bridges.length}/${map.bridges.length} · База ${sea ? 'действует' : 'выведена из строя'}. ${support} Отрядов на острове: ${reserves}.`;
   ui('mission').toggleAttribute('data-victory', Boolean(victory));
-  ui('advanceTurn').disabled = Boolean(activeFlight || victory) || (!outstandingWaves && blocked <= 0);
+  ui('advanceTurn').disabled = Boolean(activeFlight || victory) || (!outstandingWaves
+    && (mission.civilians.decision || mission.civilians.days >= uprisingDay));
   ui('restartMission').hidden = !victory;
   ui('missionReport').textContent = report;
+  ui('missionReport').hidden = !report;
   ui('sortieSummary').textContent = report;
+  renderStory();
   renderFleet();
 }
 
@@ -3044,19 +3441,18 @@ function renderObjectCard(focusAction = false) {
   if (object.kind === 'command') {
     const {fullLeft, isolateLeft} = missionGoals(map, mission);
     if (object.state === 'active') {
-      detail = isolateLeft ? `Для мира осталось изолировать ${isolateLeft} целей.` : 'Остров изолирован. Можно предъявить условия мира.';
-      detail += fullLeft ? ` Для ликвидации осталось целей: ${fullLeft}.`
+      detail = isolateLeft ? `Для переговоров осталось условий: ${isolateLeft}.` : 'Переговоры доступны в финальной главе.';
+      detail += fullLeft ? ` Для последнего вылета осталось условий: ${fullLeft}.`
         : operation.error ? ` ${operation.error}` : '';
-      const peace = action('Принудить к миру', () => {
-        if (acceptPeace(map, mission, object)) refreshMission('Центр принял условия мира. Оставшийся контингент на острове разоружён.');
-      }, Boolean(isolateLeft || mission.victory));
+      const peace = action('Передать условия мира', () => concludePeace(object),
+        Boolean(isolateLeft || mission.victory) || !storyAllowsEnding(mission));
       if (!peace.disabled) primary = peace;
     } else {
       detail = object.state === 'peace' ? 'Центр принял условия мира.' : 'Центр уничтожен.';
     }
   } else if (object.kind === 'refinery') {
     detail = isInactive(object) ? `НПЗ остановлен ещё на ${mission.refineryUntil - mission.turn} х.`
-      : `Остановка завода задерживает подкрепления и сокращает бюджет на ${refineryCost}.`;
+      : 'Подкрепления с материка зависят от мостов и военно-морской базы.';
   } else if (isInactive(object)) {
     detail = object.bridge ? 'Пролёт разрушен. Переправа закрыта.'
       : object.state === 'disarmed' ? 'Разоружён по условиям мира.' : 'Объект выведен из строя.';
@@ -3090,15 +3486,25 @@ function renderObjectCard(focusAction = false) {
 }
 
 function refreshMission(result, events = [], fromCard = true) {
+  const wasReady = !ui('storyAdvance').hidden;
   syncObjectControls();
   fixedObjects = map.objects.filter(object => !object.motion);
   movingObjects = map.objects.filter(object => object.motion);
   renderMission([result, ...events].filter(Boolean).join(' '));
   redrawObjects();
   refreshIntel();
+  prepareSortie();
+  saveStory();
+  if ((!wasReady && !ui('storyAdvance').hidden) || mission.victory) openBriefing(true);
   const feedback = ui('objectFeedback');
   feedback.textContent = [fromCard ? result : '', ...events].filter(Boolean).join(' ');
   feedback.hidden = !feedback.textContent;
+}
+
+function concludePeace(command) {
+  if (acceptPeace(map, mission, command)) {
+    refreshMission('Центр принял условия мира. Оставшийся контингент на острове разоружён.');
+  }
 }
 
 function motionTime() {
@@ -3199,31 +3605,51 @@ function showTerrain(world, state) {
 function loadTerrain(seed) {
   const world = createMap(seed);
   showTerrain(world, createMission(world));
-  if (!training) renderMission('Выберите аппарат и вылетите на поиски.');
 }
 
 function nextRecoveryGear(recovery) {
   return Object.keys(recoveryJobs).find(gear => recoveryJob(recovery, gear).state === 'ready') ?? 'jet';
 }
 
+function rememberCampaign() {
+  if (map?.recovery) recoverySession = {map, mission};
+  else if (map && !training) storySession = {map, mission};
+}
+
+function showSchool() {
+  if (activeFlight) return;
+  rememberCampaign();
+  training = true;
+  ui('chapter').textContent = 'Учебный центр';
+  ui('trainingIntro').hidden = ui('training').hidden = false;
+  for (const id of ['missionIntro', 'mission', 'missionSide', 'pins', 'briefToggle', 'sectorDock']) ui(id).hidden = true;
+  ui('layout').setAttribute('data-training', '');
+  openBriefing(false);
+  setFleetOpen(false);
+  loadTerrain(initialSeed);
+  focusTraining();
+  renderTraining();
+  updateView();
+  ui('startLesson').focus({preventScroll: true});
+}
+
 function showCampaign(recoveryMode, reset = false) {
   if (activeFlight) return;
-  if (map.recovery) recoverySession = {map, mission};
-  else if (!training) classicSession = {map, mission};
+  rememberCampaign();
   training = false;
-  let session = recoveryMode ? recoverySession : classicSession;
+  let session = recoveryMode ? recoverySession : storySession;
   if (!session || reset) {
     const world = createMap(initialSeed);
-    const state = createMission(world);
+    const state = recoveryMode ? createMission(world) : createStory(world);
+    let saved;
+    if (!reset) {
+      try { saved = JSON.parse(localStorage.getItem(recoveryMode ? recoverySaveKey : storySaveKey)); } catch {}
+    }
     if (recoveryMode) {
-      let saved;
-      if (!reset) {
-        try { saved = JSON.parse(localStorage.getItem(recoverySaveKey)); } catch {}
-      }
       world.recovery = createRecovery(world, saved);
       world.objects = world.objects.filter(object => object.bridge || object.kind === 'energy');
       state.gear = nextRecoveryGear(world.recovery);
-    } else state.gear = 'scout';
+    } else restoreStoryState(world, state, saved);
     session = {map: world, mission: state};
   }
   ui('chapter').textContent = recoveryMode ? 'После шторма' : 'Островной район';
@@ -3231,7 +3657,7 @@ function showCampaign(recoveryMode, reset = false) {
   for (const id of ['missionIntro', 'mission', 'missionSide', 'pins']) ui(id).hidden = recoveryMode;
   ui('layout').removeAttribute('data-training');
   ui('briefToggle').hidden = ui('sectorDock').hidden = false;
-  ui('sortieTask').hidden = !recoveryMode;
+  ui('sortieTask').hidden = false;
   Object.assign(camera, defaults, {top: !renderer});
   setFleetOpen(false);
   previewFlight = undefined;
@@ -3241,8 +3667,13 @@ function showCampaign(recoveryMode, reset = false) {
     renderRecovery();
     ui('sortieSummary').textContent = 'Диспетчер · ' + ui('recoveryStory').textContent;
   } else {
-    renderMission('Отметьте цели камерой разведчика. Метки будут видны в следующих вылетах.');
+    renderMission('');
     refreshIntel();
+    if (reset) saveStory();
+    ui('storyConditions').open = mission.chapter === 7 || mission.chapter >= 10;
+    ui('civilianPanel').open = Boolean(storyChapters[mission.chapter].civilianChoice);
+    ui('storyJournal').open = false;
+    ui('mission').scrollTop = 0;
   }
   prepareSortie();
   openBriefing(true);
@@ -3312,6 +3743,8 @@ function beginFlight(flight) {
   ui('flightDefense').hidden = true;
   ui('flightRecovery').hidden = !flight.recovery;
   if (flight.recovery) renderRecoveryHud(flight);
+  ui('storyFlight').hidden = training || Boolean(flight.recovery);
+  if (!ui('storyFlight').hidden) renderStoryHud();
   ui('flightKeys').textContent = flight.isScout ? 'Стрелки · камера, +/− · зум, пробел · метка'
     : 'E/Q · мощность, стрелки · ориентация';
   ui('flightRangeLabel').textContent = flight.isBoat ? 'До буёв' : 'До кольца';
@@ -3337,7 +3770,11 @@ function markFromCockpit() {
     updateScoutOptics(flight, contact);
     if (updateRecoveryFlight(flight, map.recovery, 0)) finishFlight('worked');
   } else if (flight.course) finishFlight('arrived');
-  else updateScoutOptics(flight, contact);
+  else {
+    updateScoutOptics(flight, contact);
+    renderStoryHud();
+    saveStory();
+  }
 }
 
 function endFlightView(f, result, contact) {
@@ -3360,6 +3797,7 @@ function endFlightView(f, result, contact) {
     fixedObjects = map.objects.filter(o => !o.motion);
     movingObjects = map.objects.filter(o => o.motion);
     redrawObjects();
+    saveStory();
   }
   ui('flightHint').textContent = f.resolution?.result ?? (arrived ? 'Упражнение пройдено' : result);
   ui('flightHint').toggleAttribute('data-alert', !arrived);
@@ -3525,7 +3963,11 @@ function tickFlight(now, time) {
   followFlight();
   const contact = aimedContact(flight, map, time);
   flight.contact = contact;
-  if (flight.isBoat && !flight.recovery) scanContact(flight, contact, elapsed);
+  if (flight.isBoat && !flight.recovery) {
+    const sightingCount = flight.sightings.size;
+    scanContact(flight, contact, elapsed);
+    if (flight.sightings.size !== sightingCount) saveStory();
+  }
   if (flight.isScout) ui('markContact').disabled = !canMarkScoutContact(flight, contact);
   if (now < (flight.nextReadout ?? 0)) return gate;
   flight.nextReadout = now + 105;
@@ -4072,7 +4514,7 @@ function prepareSortie() {
     return;
   }
   start.hidden = false;
-  start.disabled = Boolean(mission.victory);
+  start.disabled = Boolean(mission.victory) || !storyCanLaunch();
   start.textContent = mission.gear === 'scout' ? 'Начать разведку' : mission.gear === 'boat' ? 'Выйти в пролив' : 'Начать вылет';
   requestDraw();
 }
@@ -4092,7 +4534,6 @@ function refreshIntel() {
   select.disabled = !contacts.length;
   select.value = selectedObject?.discovered ? String(selectedObject.id) : '';
   renderObjectCard();
-  ui('startSortie').disabled = Boolean(mission.victory);
 }
 
 ui('sectorSelect').addEventListener('change', () => {
@@ -4100,7 +4541,7 @@ ui('sectorSelect').addEventListener('change', () => {
   selectObject(object, ui('sectorSelect'));
 });
 ui('startSortie').addEventListener('click', () => {
-  if (!training && !mission.victory && !activeFlight) {
+  if (!training && !ui('startSortie').disabled && !activeFlight) {
     beginFlight(map.recovery ? recoveryFlight(map, mission.gear) : createFlight(map, mission.gear));
   }
 });
@@ -4109,22 +4550,46 @@ ui('startLesson').addEventListener('click', () => {
   if (training) beginFlight(createFlight(map, trainingGear, trainingCourse(map, trainingGear)));
 });
 ui('startMission').addEventListener('click', () => {
-  if (training && !activeFlight) showCampaign(true);
+  if (training && !activeFlight) showCampaign(false);
 });
 ui('classicMode').addEventListener('click', () => showCampaign(false));
 ui('recoveryMode').addEventListener('click', () => showCampaign(true));
 ui('repeatRecovery').addEventListener('click', () => showCampaign(true, true));
+ui('storyAdvance').addEventListener('click', () => {
+  if (training || map.recovery || activeFlight || !advanceStory(map, mission)) return;
+  ui('mission').scrollTop = 0;
+  ui('civilianPanel').open = Boolean(storyChapters[mission.chapter].civilianChoice);
+  ui('storyConditions').open = mission.chapter === 7 || storyAllowsEnding(mission);
+  refreshMission('');
+  ui('storyClose').focus({preventScroll: true});
+});
+ui('storyClose').addEventListener('click', () => {
+  openBriefing(false);
+  ui('startSortie').focus({preventScroll: true});
+});
+ui('storyPeace').addEventListener('click', () => {
+  if (!training && !map.recovery && !activeFlight) {
+    concludePeace(map.objects.find(object => object.kind === 'command'));
+  }
+});
+function chooseCivilianResponse(decision) {
+  if (training || map.recovery || activeFlight || !decideCivilianResponse(map, mission, decision)) return;
+  refreshMission(chapterReport(storyChapters[mission.chapter], mission));
+  ui('storyAdvance').focus({preventScroll: true});
+}
+ui('civilianCorridor').addEventListener('click', () => chooseCivilianResponse('corridor'));
+ui('civilianUprising').addEventListener('click', () => chooseCivilianResponse('uprising'));
+ui('civilianWait').addEventListener('click', () => {
+  if (training || map.recovery || activeFlight || ui('civilianActions').hidden || ui('civilianWait').hidden) return;
+  refreshMission('Сводка городского совета получена.', advanceMission(map, mission, 1), false);
+  if (!ui('civilianUprising').hidden) ui('civilianUprising').focus({preventScroll: true});
+});
 ui('advanceTurn').addEventListener('click', () => {
   if (training || activeFlight || ui('advanceTurn').disabled) return;
-  refreshMission('Ход пропущен.', advanceMission(map, mission, 1), false);
+  refreshMission('Получена новая сводка.', advanceMission(map, mission, 1), false);
 });
 ui('restartMission').addEventListener('click', () => {
-  if (training || activeFlight) return;
-  Object.assign(camera, defaults, {top: camera.top});
-  loadTerrain(map.seed);
-  prepareSortie();
-  refreshIntel();
-  ui('startSortie').focus({preventScroll: true});
+  if (!training && !map.recovery && !activeFlight && mission.victory) showCampaign(false, true);
 });
 ui('objectFilter').addEventListener('change', updateObjectFilter);
 ui('closeObject').addEventListener('click', () => {
