@@ -23,6 +23,7 @@ Codex сбрасывает переменные `LD_*` при старте, по
 Провайдеры:
 
 - `chatgpt:<model>` — OpenAI Responses API через вход в аккаунт ChatGPT;
+- `google:<model>` — Gemini Code Assist по подписке Google AI Pro через OAuth-вход Google;
 - `deepseek:<model>` — прямой DeepSeek API с ключом из настроек (OpenAI Responses);
 - `any:<model>` и `cx/`, `cc/`, `ds/`, `ag/`, `kmc/` — AnyModel с ключом из настроек (OpenAI Responses);
 - `compatible:<model>` — свой HTTPS endpoint с OpenAI Responses API (`/responses`) и ключ.

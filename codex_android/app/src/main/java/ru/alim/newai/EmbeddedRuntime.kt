@@ -509,7 +509,7 @@ object EmbeddedRuntime {
     private fun writeServer(ctx: Context, p: Paths) {
         val dir = File(p.home, "ten_runtime")
         dir.mkdirs()
-        for (name in listOf("nvidia_chat.py", "server.py")) {
+        for (name in listOf("google_chat.py", "nvidia_chat.py", "server.py")) {
             ctx.assets.open("runtime/$name").use { input ->
                 File(dir, name).outputStream().use { output -> input.copyTo(output) }
             }
@@ -686,6 +686,8 @@ object EmbeddedRuntime {
             "TEN_CODEX_WORKSPACE" to File(p.filesDir, "Codex").absolutePath,
             "TEN_PROXY_PORT" to PROXY_PORT.toString(),
             "TEN_CODEX_SANDBOX" to "danger-full-access",
+            "GOOGLE_OAUTH_CLIENT_ID" to BuildConfig.GOOGLE_OAUTH_CLIENT_ID,
+            "GOOGLE_OAUTH_CLIENT_SECRET" to BuildConfig.GOOGLE_OAUTH_CLIENT_SECRET,
         )
         if (preload.exists()) env["LD_PRELOAD"] = preload.absolutePath
         return env

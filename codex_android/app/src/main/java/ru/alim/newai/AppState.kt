@@ -60,10 +60,11 @@ object ModelRouting {
     fun isChatGpt(model: String) = model.startsWith("chatgpt:")
     fun isDeepSeek(model: String) = model.startsWith("deepseek:")
     fun isAny(model: String) = model.startsWith("any:") || Regex("^(cx|cc|ds|ag|kmc)/", RegexOption.IGNORE_CASE).containsMatchIn(model)
+    fun isGoogle(model: String) = model.startsWith("google:")
     fun codexModel(model: String): String {
         val value = model.trim()
         require(value.isNotEmpty() && Regex("[^\\s]{1,200}").matches(value) &&
-            (isChatGpt(value) || isDeepSeek(value) || isAny(value) || value.startsWith("compatible:"))) {
+            (isChatGpt(value) || isDeepSeek(value) || isAny(value) || isGoogle(value) || value.startsWith("compatible:"))) {
             "Выбери провайдера и модель в настройках"
         }
         require(!value.endsWith(':')) { "Выбери конкретную модель" }

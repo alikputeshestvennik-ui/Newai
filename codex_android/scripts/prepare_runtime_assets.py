@@ -168,7 +168,7 @@ def main() -> int:
         if stale.name not in active:
             stale.unlink()
     runtime_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("server.py", "nvidia_chat.py"):
+    for name in ("server.py", "nvidia_chat.py", "google_chat.py"):
         (runtime_dir / name).write_bytes((ROOT / "runtime" / name).read_bytes())
     (runtime_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     total = sum(item["size"] for item in manifest["packages"].values())

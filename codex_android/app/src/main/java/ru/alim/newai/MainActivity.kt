@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         ChatMemory.init(this)
         Sessions.init(this)
         Providers.init(this)
+        GoogleAccount.load(this)
         AppNav.init(this)
         Th.load()
         Fonts.load(assets)

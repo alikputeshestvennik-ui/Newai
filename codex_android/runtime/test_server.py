@@ -406,7 +406,12 @@ send(method="turn/completed", params={"turn": {"status": "completed",
             self.assertEqual(self.request(self.bridge.SECRET, {"goal": "test", "selected": "any:gpt-5", "provider_token": "test-secret"})[0], 200)
 
     def test_unknown_provider_rejected(self):
-        self.assertEqual(self.request(self.bridge.SECRET, {"goal": "test", "selected": "google:gemini-3.5-flash-lite"})[0], 400)
+        self.assertEqual(self.request(self.bridge.SECRET, {"goal": "test", "selected": "unknown:model"})[0], 400)
+
+    def test_google_oauth_requires_connected_account(self):
+        self.assertEqual(self.request(self.bridge.SECRET, {
+            "goal": "test", "selected": "google:gemini-3.1-pro-preview",
+        })[0], 400)
 
     def test_compatible_requires_https(self):
         self.assertEqual(self.request(self.bridge.SECRET, {"goal": "test", "selected": "compatible:gpt-4o", "base_url": "http://api.example.com", "provider_token": "k"})[0], 400)
@@ -434,6 +439,21 @@ send(method="turn/completed", params={"turn": {"status": "completed",
             status, _ = self.request(self.bridge.SECRET, {
                 "goal": "test", "selected": "compatible:moonshotai/kimi-k3.1-pro",
                 "base_url": "https://integrate.api.nvidia.com/v1/", "provider_token": "nvidia-key",
+            })
+            self.assertEqual(status, 200)
+
+    def test_google_routes_codex_to_the_google_adapter(self):
+        def inspect(task, args, prompt, env, output, timeout):
+            self.assertNotEqual(env["TEN_PROVIDER_TOKEN"], "google-refresh-token")
+            self.assertIn("model_providers.ten_provider.request_max_retries=0", args)
+            self.assertIn("model_providers.ten_provider.stream_max_retries=0", args)
+            self.assertIn("gemini-3.1-pro-preview", args)
+            self.assertRegex(str(args), r'base_url="http://127\.0\.0\.1:\d+"')
+
+        with patch.object(self.bridge, "run_process", side_effect=self.fake_run(inspect=inspect)):
+            status, _ = self.request(self.bridge.SECRET, {
+                "goal": "test", "selected": "google:gemini-3.1-pro-preview",
+                "provider_token": "google-refresh-token",
             })
             self.assertEqual(status, 200)
 

@@ -21,6 +21,8 @@ android {
         buildConfigField("String", "GH_TOKEN", secret("GH_TOKEN"))
         buildConfigField("String", "DEEPSEEK_API", secret("DEEPSEEK_API"))
         buildConfigField("String", "ANYMODEL_KEY", secret("ANYMODEL_KEY"))
+        buildConfigField("String", "GOOGLE_OAUTH_CLIENT_ID", secret("GOOGLE_OAUTH_CLIENT_ID"))
+        buildConfigField("String", "GOOGLE_OAUTH_CLIENT_SECRET", secret("GOOGLE_OAUTH_CLIENT_SECRET"))
         ndk { abiFilters += "arm64-v8a" }
     }
     val keystore = System.getenv("ANDROID_KEYSTORE_PATH")

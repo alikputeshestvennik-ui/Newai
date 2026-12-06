@@ -52,6 +52,14 @@ object CodexGateway {
     }
     fun providerToken(ctx: Context, provider: String): String = store(ctx).getString("provider_" + provider, "").orEmpty()
 
+    fun saveGoogleEmail(ctx: Context, email: String) {
+        store(ctx).edit().putString("provider_google_email", email.trim()).apply()
+    }
+    fun googleEmail(ctx: Context): String = store(ctx).getString("provider_google_email", "").orEmpty()
+    fun clearGoogleSession(ctx: Context) {
+        store(ctx).edit().remove("provider_" + Providers.GOOGLE).remove("provider_google_email").apply()
+    }
+
     /** Всё, что нужно локальному Codex для одного выбранного провайдера. */
     data class RunProvider(val kind: String, val baseUrl: String, val key: String)
     private fun token(ctx: Context): String {
@@ -168,11 +176,13 @@ object CodexGateway {
         val kind = runProvider?.kind ?: when {
             ModelRouting.isDeepSeek(routed) -> Providers.DEEPSEEK
             ModelRouting.isAny(routed) -> Providers.ANY
+            ModelRouting.isGoogle(routed) -> Providers.GOOGLE
             routed.startsWith("compatible:") -> Providers.CUSTOM
             routed.startsWith("chatgpt:") || ModelRouting.isChatGpt(routed) -> Providers.CHATGPT
             else -> ""
         }
         val providerToken = if (kind == Providers.CHATGPT) "" else runProvider?.key?.trim().orEmpty()
+        require(!(kind == Providers.GOOGLE && providerToken.isBlank())) { "Сначала войди в Google AI Pro в настройках" }
         require(kind == Providers.CHATGPT || providerToken.isNotBlank()) { "Сначала сохрани API-ключ выбранного провайдера" }
         val body = JSONObject().put("goal", goal).put("selected", routed)
             .put("provider_token", providerToken).put("task_id", taskId)

@@ -29,6 +29,7 @@ data class Provider(
             Providers.CHATGPT -> "chatgpt:"
             Providers.DEEPSEEK -> "deepseek:"
             Providers.ANY -> "any:"
+            Providers.GOOGLE -> "google:"
             else -> "compatible:"
         }
 
@@ -40,6 +41,7 @@ object Providers {
     const val CHATGPT = "chatgpt"
     const val DEEPSEEK = "deepseek"
     const val ANY = "any"
+    const val GOOGLE = "google"
     const val CUSTOM = "custom"
 
     val list = mutableStateListOf<Provider>()
@@ -60,6 +62,8 @@ object Providers {
     private fun reload() {
         list.clear()
         list += Provider("codex", "GPT", CHATGPT, "", builtIn = true, models = listOf("auto"))
+        list += Provider("google", "Google AI Pro", GOOGLE, "https://cloudcode-pa.googleapis.com/v1internal",
+            builtIn = true, models = cached("google").ifEmpty { GoogleAccount.models })
         list += Provider("deepseek", "DeepSeek", DEEPSEEK, "https://api.deepseek.com", builtIn = true, models = cached("deepseek"))
         list += Provider("anymodel", "AnyModel", ANY, "https://anymodel.org/v1", builtIn = true, models = cached("anymodel"))
         runCatching {
@@ -92,6 +96,7 @@ object Providers {
 
     fun defaultProvider(ctx: Context): String = when {
         CodexAccount.account != null -> "codex"
+        GoogleAccount.connected(ctx) -> GOOGLE
         key(ctx, "deepseek").isNotBlank() -> "deepseek"
         key(ctx, "anymodel").isNotBlank() -> "anymodel"
         else -> list.firstOrNull { !it.builtIn }?.id ?: "codex"
@@ -152,10 +157,14 @@ object Providers {
         val provider = find(providerId) ?: return Result.failure(IllegalStateException("Провайдер не найден"))
         refreshing[providerId] = true
         return try {
-            val models = withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
                 when (provider.kind) {
                     CHATGPT -> {
                         CodexAccount.models(ctx)
+                    }
+                    GOOGLE -> {
+                        check(GoogleAccount.connected(ctx)) { "Сначала войди в Google AI Pro" }
+                        GoogleAccount.models
                     }
                     else -> {
                         val key = key(ctx, providerId)
@@ -163,7 +172,9 @@ object Providers {
                         fetchModels(provider.baseUrl, key)
                     }
                 }
-            }.distinct().sortedBy { it.lowercase() }
+            }
+            val models = if (provider.kind == GOOGLE) loaded.distinct()
+                else loaded.distinct().sortedBy { it.lowercase() }
             check(models.isNotEmpty()) { "API не вернул ни одной модели" }
             val index = list.indexOfFirst { it.id == providerId }
             if (index >= 0) list[index] = list[index].copy(models = models, note = "")

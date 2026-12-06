@@ -26,6 +26,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+import google_chat
 import nvidia_chat
 
 ROOT = Path(os.environ.get("TEN_LOCAL_HOME", Path.home() / ".ten-local"))
@@ -917,7 +918,7 @@ def execute_task(task: Task, goal: str, selected: str, provider_token: str,
         model_id = ""
         if selected:
             model_id = selected
-            if selected.startswith(("chatgpt:", "deepseek:", "any:", "compatible:")):
+            if selected.startswith(("chatgpt:", "deepseek:", "any:", "compatible:", "google:")):
                 model_id = selected.split(":", 1)[1]
         backend = None
         if selected == "chatgpt:auto":
@@ -928,9 +929,14 @@ def execute_task(task: Task, goal: str, selected: str, provider_token: str,
             backend = "https://anymodel.org/v1"
         elif selected.startswith("compatible:"):
             backend = base_url
+        elif selected.startswith("google:"):
+            backend = "google"
         is_nvidia = backend is not None and nvidia_chat.is_nvidia_endpoint(backend)
         if is_nvidia:
             backend, provider_token = providers.enter_context(nvidia_chat.adapter(provider_token.strip()))
+        is_google = backend == "google"
+        if is_google:
+            backend, provider_token = providers.enter_context(google_chat.adapter(provider_token.strip()))
         runtime_options = codex_runtime_config(os.environ)
         provider_options: list[str] = []
         if backend:
@@ -942,7 +948,7 @@ def execute_task(task: Task, goal: str, selected: str, provider_token: str,
                 "-c", 'model_providers.ten_provider.wire_api="responses"',
                 "-c", "model_providers.ten_provider.requires_openai_auth=false",
             ]
-            if is_nvidia:
+            if is_nvidia or is_google:
                 provider_options += [
                     "-c", "model_providers.ten_provider.request_max_retries=0",
                     "-c", "model_providers.ten_provider.stream_max_retries=0",
@@ -1164,6 +1170,9 @@ class Handler(BaseHTTPRequestHandler):
             backend = base_url if isinstance(base_url, str) else ""
             if not re.fullmatch(r"https://[a-zA-Z0-9._:-]+(?:/[a-zA-Z0-9._/-]*)?", backend):
                 return self.reply(400, {"error": "Некорректный адрес провайдера"})
+        elif selected.startswith("google:"):
+            backend = "google"
+            model_id = selected.split(":", 1)[1]
         elif selected:
             return self.reply(400, {"error": "Провайдер пока не поддерживается"})
         if selected and not model_id.strip():

@@ -379,8 +379,10 @@ private fun ProviderSettings(provider: Provider) {
                 Text(when {
                     refreshing -> "Загружаю модели…"
                     provider.kind == Providers.CHATGPT && CodexAccount.account == null -> "Требуется вход"
+                    provider.kind == Providers.GOOGLE && !GoogleAccount.connected(ctx) -> "Требуется вход"
                     provider.models.isNotEmpty() -> "Моделей: ${provider.models.size}"
                     hasKey -> "Модели ещё не загружены"
+                    provider.kind == Providers.GOOGLE -> "Вход не выполнен"
                     else -> "Ключ не добавлен"
                 }, style = body(11, color = if (provider.note.isNotBlank()) Danger else Muted))
             }
@@ -396,10 +398,12 @@ private fun ProviderSettings(provider: Provider) {
         if (!provider.builtIn) {
             OutlinedTextField(name, { name = it; status = "" }, Modifier.fillMaxWidth(), label = { Text("Название") }, singleLine = true)
             OutlinedTextField(base, { base = it; status = "" }, Modifier.fillMaxWidth(), label = { Text("Базовый HTTPS-адрес, например https://api.example.com/v1") }, singleLine = true)
-        } else if (provider.kind != Providers.CHATGPT) {
+        } else if (provider.kind != Providers.CHATGPT && provider.kind != Providers.GOOGLE) {
             Text("API: ${provider.baseUrl}", style = body(11, color = Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (provider.kind != Providers.CHATGPT) {
+        if (provider.kind == Providers.GOOGLE) {
+            GoogleProSettings()
+        } else if (provider.kind != Providers.CHATGPT) {
             SecretField(key, { key = it; status = "" }, if (hasKey) "Новый ключ (пусто — оставить прежний)" else "API-ключ")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton(if (provider.builtIn) "Сохранить ключ и загрузить модели" else "Сохранить и загрузить модели", {
@@ -426,6 +430,67 @@ private fun ProviderSettings(provider: Provider) {
         if (provider.note.isNotBlank()) Text(provider.note, style = body(11, color = Danger), lineHeight = 15.sp)
         if (status.isNotBlank()) Text(status, style = body(11, color = Muted))
     }
+}
+
+@Composable
+private fun GoogleProSettings() {
+    val ctx = LocalCtx()
+    val scope = rememberCoroutineScope()
+    var connected by remember { mutableStateOf(GoogleAccount.connected(ctx)) }
+    var email by remember { mutableStateOf(GoogleAccount.email(ctx)) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+
+    fun connect() {
+        if (busy) return
+        busy = true
+        failed = false
+        status = "Открываю Google…"
+        scope.launch {
+            runCatching {
+                GoogleAccount.signIn(ctx) { url ->
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    status = "Подтверди вход в браузере…"
+                }
+            }.onSuccess { account ->
+                connected = true
+                email = account.email
+                failed = false
+                status = "Google AI Pro подключён"
+                runCatching { Providers.refresh(ctx, Providers.GOOGLE) }
+            }.onFailure {
+                failed = true
+                status = it.message ?: "Не удалось войти в Google"
+            }
+            busy = false
+        }
+    }
+
+    if (connected) {
+        Text("Подписка подключена${if (email.isBlank()) "" else " · $email"}",
+            style = body(12, color = Teal), lineHeight = 17.sp)
+        Text("Запросы идут через Gemini Code Assist в рамках Google AI Pro. Модели доступны в селекторе над полем ввода.",
+            style = body(11, color = Muted), lineHeight = 15.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton(if (busy) "Подключаю…" else "Сменить аккаунт", { connect() },
+                bg = Card, fg = Ink, border = Line, modifier = Modifier.weight(1f))
+            BigButton("Выйти", {
+                GoogleAccount.signOut(ctx)
+                connected = false
+                email = ""
+                failed = false
+                status = "Google отключён"
+            }, bg = Card, fg = Danger, border = Line, modifier = Modifier.weight(0.7f))
+        }
+    } else {
+        Text("Использует вход Google и лимиты Google AI Pro / Gemini Code Assist, без API-ключа.",
+            style = body(11, color = Muted), lineHeight = 15.sp)
+        BigButton(if (busy) "Подключаю…" else "Войти через Google", { connect() },
+            bg = Card, fg = Ink, border = Line, modifier = Modifier.fillMaxWidth())
+    }
+    if (status.isNotBlank()) Text(status, style = body(11, color = if (failed) Danger else if (busy) Muted else Teal), lineHeight = 15.sp)
 }
 
 @Composable
