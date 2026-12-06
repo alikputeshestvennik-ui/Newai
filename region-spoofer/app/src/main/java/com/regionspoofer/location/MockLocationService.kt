@@ -30,7 +30,13 @@ class MockLocationService:Service() {
     providers.forEach { provider ->
      try {
       if(Build.VERSION.SDK_INT>=31) manager.addTestProvider(provider,props!!)
-      else { @Suppress("DEPRECATION") manager.addTestProvider(provider,false,false,false,false,true,true,true,1,1) }
+      else {
+       @Suppress("DEPRECATION")
+       manager.addTestProvider(
+        provider, false, false, false, false, true, true, true,
+        ProviderProperties.POWER_USAGE_LOW, ProviderProperties.ACCURACY_FINE
+       )
+      }
       owned.add(provider); manager.setTestProviderEnabled(provider,true)
      } catch (_:IllegalArgumentException) { }
     }
