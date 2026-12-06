@@ -83,6 +83,41 @@ def _error_message(payload: dict, fallback: str) -> str:
     return fallback
 
 
+def _upstream_error_message(status: int, payload: dict, fallback: str) -> str:
+    error = payload.get("error")
+    message = _error_message(payload, fallback)
+    code = None
+    reason = None
+    detail_reasons = []
+    if isinstance(error, dict):
+        code = error.get("code")
+        reason = error.get("status")
+        details = error.get("details")
+        if isinstance(details, list):
+            for detail in details:
+                if not isinstance(detail, dict):
+                    continue
+                detail_reason = detail.get("reason")
+                if isinstance(detail_reason, str) and detail_reason.strip():
+                    detail_reason = detail_reason.strip()
+                    if detail_reason not in detail_reasons:
+                        detail_reasons.append(detail_reason)
+                if len(detail_reasons) >= 4:
+                    break
+    result = f"Google Code Assist: HTTP {status}"
+    if isinstance(code, int) and code != status:
+        result += f" (code {code})"
+    if isinstance(reason, str) and reason.strip():
+        result += " " + reason.strip()
+    if message and message != fallback:
+        result += ": " + message
+    elif fallback and message == fallback:
+        result += ": " + fallback
+    if detail_reasons:
+        result += " [" + ", ".join(detail_reasons) + "]"
+    return result[:1200]
+
+
 class GoogleSession:
     def __init__(self, refresh_token: str):
         self.refresh_token = refresh_token
@@ -128,7 +163,7 @@ class GoogleSession:
         if status == 401:
             raise GoogleError(401, "Сессия Google истекла. Войди в аккаунт заново.")
         if status == 403:
-            raise GoogleError(403, "Google не разрешила Code Assist для этого аккаунта или страны.")
+            raise GoogleError(403, _upstream_error_message(status, payload, "Google отклонила Code Assist."))
         if status != 200:
             raise GoogleError(502, _error_message(payload, f"Google Code Assist недоступен (HTTP {status})."))
         project = payload.get("cloudaicompanionProject")
@@ -156,7 +191,9 @@ class GoogleSession:
             payload["cloudaicompanionProject"] = None
         status, operation = _json_request(API_HOST, API_PREFIX + ":onboardUser", payload, access_token)
         if status != 200:
-            raise GoogleError(403, _error_message(operation, "Google не включила Code Assist для аккаунта."))
+            raise GoogleError(403, _upstream_error_message(
+                status, operation, "Google не включила Code Assist для аккаунта.",
+            ))
         for _ in range(12):
             response = operation.get("response") or {}
             project = response.get("cloudaicompanionProject") if isinstance(response, dict) else None
@@ -551,9 +588,11 @@ def adapter(refresh_token: str):
                     payload = json.loads(raw) if raw else {}
                 except json.JSONDecodeError:
                     payload = {}
-                message = _error_message(payload, f"Google Code Assist вернула HTTP {response.status}.")
-                if response.status in (401, 403):
-                    message = "Google не приняла вход или подписку. Войди в аккаунт заново."
+                message = _upstream_error_message(
+                    response.status, payload, f"Google Code Assist вернула HTTP {response.status}.",
+                )
+                if response.status == 401:
+                    message += " Войди в аккаунт заново."
                 self.send_failure(response.status, message)
                 return
             self.send_response(200)
