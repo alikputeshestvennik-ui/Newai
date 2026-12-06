@@ -1,0 +1,81 @@
+name: Region Spoofer signed APK
+on:
+  push:
+    branches: [feature/region-spoofer]
+    paths:
+      - 'region-spoofer/**'
+      - '.github/workflows/region-spoofer-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Compile debug APK
+        working-directory: region-spoofer
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Prepare existing signing identity
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Missing KEYSTORE_B64}"
+          : "${ANDROID_STORE_PASSWORD:?Missing KEYSTORE_PASSWORD}"
+          : "${ANDROID_KEY_PASSWORD:?Missing CERTIFICATE_PASSWORD}"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/region.keystore"
+          chmod 600 "$RUNNER_TEMP/region.keystore"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/region.keystore"
+          keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_STORE_PASSWORD > "$RUNNER_TEMP/region-key-info.txt"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          listing=Path(os.environ["RUNNER_TEMP"],"region-key-info.txt").read_text()
+          aliases=[]; alias=None
+          for line in listing.splitlines():
+              if line.startswith("Alias name: "):
+                  alias=line.removeprefix("Alias name: ")
+              elif line.strip()=="Entry type: PrivateKeyEntry" and alias is not None:
+                  aliases.append(alias)
+          if len(aliases)!=1:
+              raise SystemExit("Expected exactly one private key alias")
+          with open(os.environ["GITHUB_ENV"],"a") as out:
+              out.write("ANDROID_KEY_ALIAS="+aliases[0]+"\n")
+              out.write("ANDROID_KEYSTORE_PATH="+os.environ["RUNNER_TEMP"]+"/region.keystore\n")
+          PY
+      - name: Build signed release APK
+        working-directory: region-spoofer
+        env:
+          ANDROID_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Verify signed release
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=region-spoofer/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$SIGNER"
+          "$SIGNER" verify --verbose --print-certs "$APK"
+          cp "$APK" RegionSpoofer-signed.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RegionSpoofer-signed-apk
+          path: RegionSpoofer-signed.apk
+          if-no-files-found: error
+      - name: Remove temporary signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/region.keystore" "$RUNNER_TEMP/region-key-info.txt"
