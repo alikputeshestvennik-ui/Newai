@@ -1,5 +1,27 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 android {
+ signingConfigs {
+  create("releaseFromEnvironment") {
+   val path = System.getenv("ANDROID_KEYSTORE_PATH")
+   val storePwd = System.getenv("ANDROID_STORE_PASSWORD")
+   val alias = System.getenv("ANDROID_KEY_ALIAS")
+   val keyPwd = System.getenv("ANDROID_KEY_PASSWORD")
+   if (!path.isNullOrBlank() && !storePwd.isNullOrBlank() && !alias.isNullOrBlank() && !keyPwd.isNullOrBlank()) {
+    storeFile = file(path)
+    storePassword = storePwd
+    keyAlias = alias
+    keyPassword = keyPwd
+   }
+  }
+ }
+ buildTypes {
+  getByName("release") {
+   if (listOf("ANDROID_KEYSTORE_PATH","ANDROID_STORE_PASSWORD","ANDROID_KEY_ALIAS","ANDROID_KEY_PASSWORD").all { !System.getenv(it).isNullOrBlank() }) {
+    signingConfig = signingConfigs.getByName("releaseFromEnvironment")
+   }
+  }
+ }
+
  namespace = "com.regionspoofer"
  compileSdk = 35
  defaultConfig { applicationId = "com.regionspoofer"; minSdk = 29; targetSdk = 35; versionCode = 1; versionName = "0.1.0" }
